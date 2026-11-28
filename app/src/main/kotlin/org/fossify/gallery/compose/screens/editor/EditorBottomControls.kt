@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.displayCutoutPadding
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -21,6 +23,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -72,23 +77,40 @@ private const val MIN_BRUSH_PERCENT = 1f
 private const val MAX_BRUSH_PERCENT = 100f
 private const val MIN_DOT_DP = 6f
 private const val MAX_DOT_DP = 26f
+private const val SIDE_PANEL_FILTER_COLUMNS = 3
 
 @Composable
 internal fun EditorBottomPanel(
     state: EditorUiState,
     callbacks: EditorCallbacks,
     modifier: Modifier = Modifier,
+    isSidePanel: Boolean = false,
 ) {
     val enabled = state.hasImage && !state.isSaving
     Surface(
-        modifier = modifier.fillMaxWidth(),
+        modifier = if (isSidePanel) modifier else modifier.fillMaxWidth(),
         color = MaterialTheme.colorScheme.surfaceContainer,
         tonalElevation = 2.dp,
     ) {
-        Column(modifier = Modifier.navigationBarsPadding()) {
+        val containerModifier = if (isSidePanel) {
+            Modifier.fillMaxSize().navigationBarsPadding().displayCutoutPadding()
+        } else {
+            Modifier.navigationBarsPadding()
+        }
+        Column(modifier = containerModifier) {
+            if (isSidePanel && !state.isCropIntent) {
+                PrimaryModeBar(
+                    selectedMode = state.primaryMode,
+                    enabled = enabled,
+                    compact = true,
+                    onSelectMode = callbacks.onSelectPrimaryMode,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+            }
             AnimatedContent(
                 targetState = state.primaryMode,
                 label = "editor_tool_strip",
+                modifier = if (isSidePanel) Modifier.weight(1f).fillMaxWidth() else Modifier.fillMaxWidth(),
             ) { mode ->
                 when (mode) {
                     EditorPrimaryMode.CROP_ROTATE -> CropRotateToolStrip(
@@ -100,6 +122,7 @@ internal fun EditorBottomPanel(
                         state = state,
                         enabled = enabled,
                         callbacks = callbacks,
+                        isSidePanel = isSidePanel,
                     )
                     EditorPrimaryMode.DRAW -> DrawToolStrip(
                         state = state,
@@ -108,11 +131,12 @@ internal fun EditorBottomPanel(
                     )
                 }
             }
-            if (!state.isCropIntent) {
+            if (!isSidePanel && !state.isCropIntent) {
                 HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 PrimaryModeBar(
                     selectedMode = state.primaryMode,
                     enabled = enabled,
+                    compact = false,
                     onSelectMode = callbacks.onSelectPrimaryMode,
                 )
             }
@@ -138,6 +162,7 @@ private fun CropRotateToolStrip(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
@@ -221,8 +246,9 @@ private fun FilterToolStrip(
     state: EditorUiState,
     enabled: Boolean,
     callbacks: EditorCallbacks,
+    isSidePanel: Boolean = false,
 ) {
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = if (isSidePanel) Modifier.fillMaxSize() else Modifier.fillMaxWidth()) {
         if (state.isLoadingFilters) {
             Box(
                 modifier = Modifier
@@ -231,6 +257,32 @@ private fun FilterToolStrip(
                 contentAlignment = Alignment.Center,
             ) {
                 CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+            }
+        } else if (isSidePanel) {
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(SIDE_PANEL_FILTER_COLUMNS),
+                modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (!state.isCropIntent) {
+                    item(key = "adjust_colors_pill") {
+                        AdjustColorsTile(
+                            isModified = !state.colorAdjustments.isIdentity,
+                            enabled = enabled,
+                            onClick = callbacks.onAdjustColorsClick,
+                        )
+                    }
+                }
+                gridItems(state.filters, key = { it.index }) { entry ->
+                    FilterThumbnailTile(
+                        entry = entry,
+                        isSelected = entry.index == state.selectedFilterIndex,
+                        enabled = enabled,
+                        onClick = { callbacks.onSelectFilter(entry.index) },
+                    )
+                }
             }
         } else {
             LazyRow(
@@ -249,49 +301,63 @@ private fun FilterToolStrip(
                     }
                 }
                 items(state.filters, key = { it.index }) { entry ->
-                    val isSelected = entry.index == state.selectedFilterIndex
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .width(64.dp)
-                            .clip(RoundedCornerShape(Radius.sm))
-                            .clickable(enabled = enabled) { callbacks.onSelectFilter(entry.index) }
-                            .padding(2.dp),
-                    ) {
-                        Image(
-                            bitmap = entry.thumbnail.asImageBitmap(),
-                            contentDescription = entry.name,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .size(56.dp)
-                                .clip(RoundedCornerShape(Radius.sm))
-                                .border(
-                                    width = if (isSelected) 2.5.dp else 1.dp,
-                                    color = if (isSelected) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.outlineVariant
-                                    },
-                                    shape = RoundedCornerShape(Radius.sm),
-                                ),
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = entry.name,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (isSelected) {
-                                MaterialTheme.colorScheme.primary
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            },
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    FilterThumbnailTile(
+                        entry = entry,
+                        isSelected = entry.index == state.selectedFilterIndex,
+                        enabled = enabled,
+                        onClick = { callbacks.onSelectFilter(entry.index) },
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun FilterThumbnailTile(
+    entry: EditorFilterEntry,
+    isSelected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(64.dp)
+            .clip(RoundedCornerShape(Radius.sm))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(2.dp),
+    ) {
+        Image(
+            bitmap = entry.thumbnail.asImageBitmap(),
+            contentDescription = entry.name,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier
+                .size(56.dp)
+                .clip(RoundedCornerShape(Radius.sm))
+                .border(
+                    width = if (isSelected) 2.5.dp else 1.dp,
+                    color = if (isSelected) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.outlineVariant
+                    },
+                    shape = RoundedCornerShape(Radius.sm),
+                ),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = entry.name,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (isSelected) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
@@ -410,6 +476,7 @@ private fun DrawToolStrip(
 private fun PrimaryModeBar(
     selectedMode: EditorPrimaryMode,
     enabled: Boolean,
+    compact: Boolean,
     onSelectMode: (EditorPrimaryMode) -> Unit,
 ) {
     val items = listOf(
@@ -424,14 +491,20 @@ private fun PrimaryModeBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = if (compact) 8.dp else 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.SpaceEvenly,
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items.forEach { (mode, icon, label) ->
             val selected = selectedMode == mode
+            val tint = if (selected) {
+                MaterialTheme.colorScheme.onSecondaryContainer
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            }
+            val weight = if (selected) FontWeight.SemiBold else FontWeight.Medium
             Surface(
-                shape = CircleShape,
+                shape = if (compact) RoundedCornerShape(Radius.md) else CircleShape,
                 color = if (selected) {
                     MaterialTheme.colorScheme.secondaryContainer
                 } else {
@@ -440,37 +513,53 @@ private fun PrimaryModeBar(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 48.dp)
-                    .clip(CircleShape)
+                    .clip(if (compact) RoundedCornerShape(Radius.md) else CircleShape)
                     .clickable(enabled = enabled, role = Role.Tab) { onSelectMode(mode) },
             ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = if (selected) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = label,
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (selected) {
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                        fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                if (compact) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = tint,
+                            fontWeight = weight,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        horizontalArrangement = Arrangement.Center,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            tint = tint,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = tint,
+                            fontWeight = weight,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
         }

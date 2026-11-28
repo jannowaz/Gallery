@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -58,6 +59,7 @@ import java.util.Locale
 
 private const val MILLIS_PER_SECOND = 1000
 private const val SECONDS_PER_MINUTE = 60
+private const val VIDEO_SEEKBAR_MAX_WIDTH_DP = 680
 private const val INACTIVE_TRACK_ALPHA = 0.3f
 private const val CENTER_ICON_ALPHA = 0.92f
 private const val VIDEO_SEEKBAR_BOTTOM_OFFSET_DP = 58
@@ -209,10 +211,11 @@ private fun BoxScope.VideoSeekBar(
         shape = RoundedCornerShape(Radius.xl),
         color = Scrim.a50,
         modifier = Modifier
-            .fillMaxWidth()
             .align(Alignment.BottomCenter)
             .navigationBarsPadding()
-            .padding(start = 12.dp, end = 12.dp, bottom = VIDEO_SEEKBAR_BOTTOM_OFFSET_DP.dp),
+            .padding(start = 12.dp, end = 12.dp, bottom = VIDEO_SEEKBAR_BOTTOM_OFFSET_DP.dp)
+            .widthIn(max = VIDEO_SEEKBAR_MAX_WIDTH_DP.dp)
+            .fillMaxWidth(),
     ) {
         Row(
             modifier = Modifier.padding(start = 12.dp, end = 4.dp, top = 2.dp, bottom = 2.dp),

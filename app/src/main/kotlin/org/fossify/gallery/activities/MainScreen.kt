@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
@@ -102,6 +103,7 @@ private const val SCROLL_MIN_DELTA = 0.5f
 private const val OVERSCROLL_REVEAL_PX = 12f
 private const val SEARCH_PANEL_HEIGHT_RATIO = 0.75f
 private const val SEARCH_PANEL_MIN_HEIGHT_DP = 360
+private const val SEARCH_PANEL_MAX_WIDTH_DP = 720
 private const val SEARCH_SLIDE_DIVISOR = 8
 private const val SEARCH_ENTER_SLIDE_MS = 180
 private const val SEARCH_ENTER_FADE_MS = 150
@@ -771,7 +773,10 @@ private fun BoxScope.MainSearchOverlay(
 ) {
     AnimatedVisibility(
         visible = search.searchActive && !search.effectiveLocalScope,
-        modifier = Modifier.align(Alignment.BottomCenter).height(searchPanelHeight),
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .widthIn(max = SEARCH_PANEL_MAX_WIDTH_DP.dp)
+            .height(searchPanelHeight),
         enter = slideInVertically(
             initialOffsetY = { it / SEARCH_SLIDE_DIVISOR },
             animationSpec = tween(SEARCH_ENTER_SLIDE_MS),

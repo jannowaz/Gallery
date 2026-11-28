@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Label
@@ -82,6 +83,8 @@ private const val COMPACT_UNDO_CLEARANCE_DP = 72
 private const val VIDEO_HINT_OFFSET_Y_DP = 100
 private const val BOTTOM_SCRIM_HEIGHT_DP = 200
 private const val VIDEO_BOTTOM_SCRIM_HEIGHT_DP = 156
+private const val VIEWER_ACTION_BAR_MAX_WIDTH_DP = 520
+private const val VIEWER_FILMSTRIP_MAX_WIDTH_DP = 720
 
 @Composable
 internal fun BoxScope.ViewerGestureHints(
@@ -264,7 +267,9 @@ internal fun BoxScope.ViewerBottomChrome(
                 items = items,
                 currentPage = currentPage,
                 onSelectPage = onSelectPage,
-                modifier = Modifier.padding(bottom = 2.dp),
+                modifier = Modifier
+                    .widthIn(max = VIEWER_FILMSTRIP_MAX_WIDTH_DP.dp)
+                    .padding(bottom = 2.dp),
             )
         }
         AnimatedVisibility(
@@ -396,9 +401,15 @@ private fun ViewerActionBarRow(
     onDelete: () -> Unit,
     onOpenMore: () -> Unit,
 ) {
-    Box(Modifier.fillMaxWidth()) {
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
         Row(
-            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+            Modifier
+                .widthIn(max = VIEWER_ACTION_BAR_MAX_WIDTH_DP.dp)
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {

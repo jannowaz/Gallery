@@ -32,11 +32,13 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.displayCutoutPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -572,24 +574,33 @@ internal fun BottomChrome(
                 },
             ) {
                 val searchField = @Composable {
-                    BottomSearchField(
-                        value = omniQuery,
-                        onValueChange = onQueryChange,
-                        focusRequester = searchFocusRequester,
-                        onFocusChanged = onFocusChanged,
-                        onClear = onClear,
-                        onMenuClick = onMenuClick,
-                        isActive = searchActive,
-                        onSearch = onSearch,
-                        onOpenFilterAndView = onOpenFilterAndView,
-                        filtersAvailable = filtersAvailable,
-                        hasActiveFilter = hasActiveFilter,
-                        placeholderRes = searchHintRes,
-                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(if (!showNavigation) Modifier.navigationBarsPadding() else Modifier),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        BottomSearchField(
+                            value = omniQuery,
+                            onValueChange = onQueryChange,
+                            focusRequester = searchFocusRequester,
+                            onFocusChanged = onFocusChanged,
+                            onClear = onClear,
+                            onMenuClick = onMenuClick,
+                            isActive = searchActive,
+                            onSearch = onSearch,
+                            onOpenFilterAndView = onOpenFilterAndView,
+                            filtersAvailable = filtersAvailable,
+                            hasActiveFilter = hasActiveFilter,
+                            placeholderRes = searchHintRes,
+                            showMenuIcon = showNavigation,
+                            modifier = if (!showNavigation) Modifier.widthIn(max = 640.dp) else Modifier,
+                        )
+                    }
                 }
                 val isLandscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
                 val effectiveSearchVisible = searchBarVisible || searchActive ||
-                    omniQuery.isNotEmpty() || hasActiveFilter || !showNavigation
+                    omniQuery.isNotEmpty() || hasActiveFilter
                 if (isLandscape && showNavBar) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { searchField() }
@@ -688,7 +699,8 @@ internal fun MainNavigationRail(
     NavigationRail(
         modifier = Modifier
             .statusBarsPadding()
-            .navigationBarsPadding(),
+            .navigationBarsPadding()
+            .displayCutoutPadding(),
         containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
         header = {
             IconButton(onClick = onOpenDrawer, modifier = Modifier.size(48.dp)) {

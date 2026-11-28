@@ -44,7 +44,7 @@ import kotlin.math.abs
 const val ZOOM_MIN = 1f
 const val ZOOM_MAX = 6f
 internal const val DEFAULT_DOUBLE_TAP_ZOOM = 2f
-internal const val MIN_MEANINGFUL_FILL_SCALE = 1.15f
+internal const val MIN_MEANINGFUL_FILL_SCALE = 1.06f
 private const val FILL_ZOOM_HEADROOM_MULTIPLIER = 2f
 private const val ZOOM_ACTIVE_EPSILON = 0.01f
 private const val SNAP_TO_FIT_MAX_SCALE = 1.06f
@@ -101,8 +101,14 @@ class ZoomState(private val scope: CoroutineScope) {
 
     fun updateViewSize(size: IntSize) {
         if (size == viewSize) return
+        val prev = viewSize
         viewSize = size
-        if (isZoomed && size.width > 0 && size.height > 0) {
+        val orientationFlipped = prev.width > 0 && prev.height > 0 &&
+            size.width > 0 && size.height > 0 &&
+            (prev.width < prev.height) != (size.width < size.height)
+        if (orientationFlipped && isZoomed) {
+            reset()
+        } else if (isZoomed && size.width > 0 && size.height > 0) {
             offset = clampOffset(offset, scale, size)
         }
     }

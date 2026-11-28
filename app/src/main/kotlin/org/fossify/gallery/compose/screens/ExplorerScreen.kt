@@ -875,7 +875,11 @@ fun ExplorerScreen(
                 ExplorerGroupingCache.put(groupingCacheKey, ExplorerGroupingSnapshot(nextMap, nextRows))
             }
 
-            val folderGridColumns = org.fossify.gallery.compose.util.rememberEffectiveColumnCount(folderSettings.columnCount)
+            val folderGridColumns = org.fossify.gallery.compose.util.rememberEffectiveColumnCount(
+                base = folderSettings.columnCount,
+                maxColumns = org.fossify.gallery.compose.util.DEFAULT_ALBUM_MAX_COLUMNS,
+                minTileWidthDp = org.fossify.gallery.compose.util.DEFAULT_ALBUM_MIN_TILE_DP,
+            )
             val mediaGridColumns = org.fossify.gallery.compose.util.rememberEffectiveColumnCount(mediaSettings.columnCount)
             val fileGroupRows = remember(completeFileGroupRows, effectiveCollapsedGroupKeys) {
                 applyCollapsedGroups(completeFileGroupRows, effectiveCollapsedGroupKeys)

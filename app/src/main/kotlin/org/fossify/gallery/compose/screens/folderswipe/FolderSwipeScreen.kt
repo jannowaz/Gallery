@@ -10,9 +10,11 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,6 +22,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -262,18 +266,16 @@ fun FolderSwipeScreen(
                                 onLeft = ::archive,
                                 onRight = ::skip,
                             ) {
-                                Column(Modifier.fillMaxSize()) {
-                                    Box(
-                                        Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                                    ) {
+                                BoxWithConstraints(Modifier.fillMaxSize()) {
+                                    val isLandscapeSplit = maxWidth >= 840.dp && maxWidth > maxHeight
+                                    val previewCard: @Composable (Modifier) -> Unit = { cardModifier ->
                                         Card(
                                             onClick = { onNavigateToViewer?.invoke(loaded.map { it.path }, currentIndex) },
-                                            modifier = Modifier.fillMaxSize(),
+                                            modifier = cardModifier,
                                             shape = RoundedCornerShape(Radius.lg),
-                                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                                            ),
                                         ) {
                                             Box(Modifier.fillMaxSize()) {
                                                 if (current.isVideo()) {
@@ -299,64 +301,140 @@ fun FolderSwipeScreen(
                                             }
                                         }
                                     }
-                                    Card(
-                                        Modifier.fillMaxWidth().padding(horizontal = 12.dp),
-                                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.58f)),
-                                        shape = RoundedCornerShape(Radius.md),
-                                    ) {
-                                        Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                                            Text(
-                                                current.name,
-                                                style = MaterialTheme.typography.titleSmall,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                            val posStyle = MaterialTheme.typography.labelSmall.copy(
-                                                fontFeatureSettings = "tnum",
-                                            )
-                                            Text(
-                                                stringResource(R.string.swipe_mode_position, currentIndex + 1, loaded.size),
-                                                style = posStyle,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                            if (errorMessage != null) {
-                                                Spacer(Modifier.height(4.dp))
+                                    val infoCard: @Composable (Modifier) -> Unit = { cardModifier ->
+                                        Card(
+                                            cardModifier,
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(
+                                                    alpha = 0.58f,
+                                                ),
+                                            ),
+                                            shape = RoundedCornerShape(Radius.md),
+                                        ) {
+                                            Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
                                                 Text(
-                                                    errorMessage!!,
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                    color = MaterialTheme.colorScheme.error,
+                                                    current.name,
+                                                    style = MaterialTheme.typography.titleSmall,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    maxLines = 2,
+                                                    overflow = TextOverflow.Ellipsis,
                                                 )
+                                                val posStyle = MaterialTheme.typography.labelSmall.copy(
+                                                    fontFeatureSettings = "tnum",
+                                                )
+                                                Text(
+                                                    stringResource(
+                                                        R.string.swipe_mode_position,
+                                                        currentIndex + 1,
+                                                        loaded.size,
+                                                    ),
+                                                    style = posStyle,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                )
+                                                if (errorMessage != null) {
+                                                    Spacer(Modifier.height(4.dp))
+                                                    Text(
+                                                        errorMessage!!,
+                                                        style = MaterialTheme.typography.labelSmall,
+                                                        color = MaterialTheme.colorScheme.error,
+                                                    )
+                                                }
                                             }
                                         }
                                     }
-                                    Text(
-                                        stringResource(R.string.swipe_mode_hint),
-                                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        textAlign = TextAlign.Center,
-                                    )
-                                    Row(
-                                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                                    ) {
-                                        Button(
-                                            onClick = ::archive,
-                                            enabled = !isMoving,
-                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                            colors = ButtonDefaults.buttonColors(
-                                                containerColor = MaterialTheme.colorScheme.primary,
-                                                contentColor = MaterialTheme.colorScheme.onPrimary,
-                                            ),
-                                        ) { Text(stringResource(R.string.swipe_mode_archive)) }
-                                        OutlinedButton(
-                                            onClick = ::skip,
-                                            enabled = !isMoving,
-                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                                        ) { Text(stringResource(R.string.swipe_mode_skip)) }
+
+                                    if (isLandscapeSplit) {
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxSize()
+                                                .padding(horizontal = 16.dp, vertical = 12.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(20.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            previewCard(Modifier.weight(1f).fillMaxHeight())
+                                            Column(
+                                                modifier = Modifier.width(320.dp),
+                                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                            ) {
+                                                infoCard(Modifier.fillMaxWidth())
+                                                Text(
+                                                    stringResource(R.string.swipe_mode_hint),
+                                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    textAlign = TextAlign.Center,
+                                                )
+                                                Button(
+                                                    onClick = ::archive,
+                                                    enabled = !isMoving,
+                                                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = MaterialTheme.colorScheme.primary,
+                                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                                    ),
+                                                ) { Text(stringResource(R.string.swipe_mode_archive)) }
+                                                OutlinedButton(
+                                                    onClick = ::skip,
+                                                    enabled = !isMoving,
+                                                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
+                                                ) { Text(stringResource(R.string.swipe_mode_skip)) }
+                                            }
+                                        }
+                                    } else {
+                                        Column(
+                                            modifier = Modifier.fillMaxSize(),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                        ) {
+                                            Box(
+                                                Modifier
+                                                    .weight(1f)
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                                            ) {
+                                                previewCard(Modifier.fillMaxSize())
+                                            }
+                                            infoCard(
+                                                Modifier
+                                                    .widthIn(max = 560.dp)
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 12.dp),
+                                            )
+                                            Text(
+                                                stringResource(R.string.swipe_mode_hint),
+                                                modifier = Modifier
+                                                    .widthIn(max = 560.dp)
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                textAlign = TextAlign.Center,
+                                            )
+                                            Row(
+                                                Modifier
+                                                    .widthIn(max = 560.dp)
+                                                    .fillMaxWidth()
+                                                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                Button(
+                                                    onClick = ::archive,
+                                                    enabled = !isMoving,
+                                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                                    colors = ButtonDefaults.buttonColors(
+                                                        containerColor = MaterialTheme.colorScheme.primary,
+                                                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                                                    ),
+                                                ) { Text(stringResource(R.string.swipe_mode_archive)) }
+                                                OutlinedButton(
+                                                    onClick = ::skip,
+                                                    enabled = !isMoving,
+                                                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                                ) { Text(stringResource(R.string.swipe_mode_skip)) }
+                                            }
+                                            Spacer(Modifier.height(8.dp))
+                                        }
                                     }
-                                    Spacer(Modifier.height(8.dp))
                                 }
                             }
                         }

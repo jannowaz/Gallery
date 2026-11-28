@@ -781,8 +781,18 @@ fun ViewerScreen(
                         .background(Scrim.a40, CircleShape).size(48.dp)
                 ) { Icon(Icons.Default.Close, stringResource(R.string.cd_close), tint = Color.White) }
                 if (currentPath.isNotBlank()) {
+                    val density = androidx.compose.ui.platform.LocalDensity.current
+                    val windowWidthDp = with(density) {
+                        androidx.compose.ui.platform.LocalWindowInfo.current.containerSize.width.toDp().value
+                    }
+                    val isWideViewer =
+                        windowWidthDp >= org.fossify.gallery.compose.util.TABLET_WIDE_BREAKPOINT_DP
+                    val maxTitleWidth = if (isWideViewer) 460.dp else 280.dp
                     Surface(
-                        modifier = Modifier.align(Alignment.Center).padding(horizontal = 52.dp).widthIn(max = 280.dp),
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 52.dp)
+                            .widthIn(max = maxTitleWidth),
                         shape = RoundedCornerShape(Radius.lg),
                         color = Scrim.a40,
                     ) {

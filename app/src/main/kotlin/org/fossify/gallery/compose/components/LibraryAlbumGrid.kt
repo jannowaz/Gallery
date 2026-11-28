@@ -42,6 +42,9 @@ import org.fossify.gallery.compose.theme.LocalSpacing
 import org.fossify.gallery.compose.util.ColumnCountIndicator
 import org.fossify.gallery.compose.util.ScrollToTopEffect
 import org.fossify.gallery.compose.util.pinchToChangeColumns
+import org.fossify.gallery.compose.util.DEFAULT_ALBUM_MAX_COLUMNS
+import org.fossify.gallery.compose.util.DEFAULT_ALBUM_MIN_TILE_DP
+import org.fossify.gallery.compose.util.effectiveContentWidthDp
 import org.fossify.gallery.compose.util.rememberEffectiveColumnCount
 
 /** Generic "album-like" item used by the shared album/library grid (Albums, Favorites, Tags, Collections). */
@@ -76,6 +79,7 @@ fun LibraryAlbumGrid(
     tabIndex: Int? = null,
     fastScrollLabel: ((Int) -> String?)? = null,
     onColumnCountChange: ((Int) -> Unit)? = null,
+    columnsOverride: Int? = null,
 ) {
     val containerColor = when (viewSettings.displayMode) {
         // Not colorScheme.surface - this app's custom ColorScheme sets background == surface, so an
@@ -115,6 +119,7 @@ fun LibraryAlbumGrid(
             tabIndex = tabIndex,
             fastScrollLabel = fastScrollLabel,
             onColumnCountChange = onColumnCountChange,
+            columnsOverride = columnsOverride,
             modifier = modifier,
         )
     }
@@ -196,13 +201,20 @@ private fun LibraryAlbumTiles(
     fastScrollLabel: ((Int) -> String?)?,
     modifier: Modifier = Modifier,
     onColumnCountChange: ((Int) -> Unit)? = null,
+    columnsOverride: Int? = null,
 ) {
     val gridState = rememberLazyGridState()
     ScrollToTopEffect(tabIndex) { gridState.animateScrollToItem(0) }
     val itemSpacing = viewSettings.spacing.dp
-    val effectiveColumns = rememberEffectiveColumnCount(viewSettings.columnCount)
+    val computedColumns = rememberEffectiveColumnCount(
+        base = viewSettings.columnCount,
+        maxColumns = DEFAULT_ALBUM_MAX_COLUMNS,
+        minTileWidthDp = DEFAULT_ALBUM_MIN_TILE_DP,
+    )
+    val effectiveColumns = columnsOverride ?: computedColumns
     var showColumnIndicator by remember { mutableStateOf(false) }
-    val containerWidthDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp() }
+    val rawWindowWidthDp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.width.toDp().value }
+    val containerWidthDp = effectiveContentWidthDp(rawWindowWidthDp).dp
     val tileWidthDp = containerWidthDp / effectiveColumns.coerceAtLeast(1)
     val isNarrowTile = tileWidthDp < 88.dp
     val isUltraNarrowTile = tileWidthDp < 84.dp

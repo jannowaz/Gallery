@@ -1,6 +1,7 @@
 package org.fossify.gallery.compose.screens.analysis
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -12,8 +13,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -54,6 +58,9 @@ import org.fossify.gallery.compose.components.ItemCountBadge
 import org.fossify.gallery.compose.theme.LocalMediaRepository
 import org.fossify.gallery.extensions.compressionReviewDB
 import org.fossify.gallery.helpers.formatBytes
+
+private const val CLEANUP_CARD_MIN_WIDTH_DP = 320
+private const val CLEANUP_MAX_CONTENT_WIDTH_DP = 960
 
 private data class CleanupAction(
     val title: Int,
@@ -147,82 +154,95 @@ fun CleanupHubScreen(
         },
     ) { padding ->
         val layoutDirection = LocalLayoutDirection.current
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
-            contentPadding = PaddingValues(
-                start = 16.dp + padding.calculateStartPadding(layoutDirection),
-                top = 16.dp + padding.calculateTopPadding(),
-                end = 16.dp + padding.calculateEndPadding(layoutDirection),
-                bottom = 16.dp + padding.calculateBottomPadding(),
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .consumeWindowInsets(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
-            item {
-                Text(
-                    stringResource(R.string.cleanup_subtitle),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 4.dp),
-                )
-            }
-            items(actions, key = { it.title }) { action ->
-                Card(
-                    onClick = action.onClick,
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+            LazyVerticalGrid(
+                columns = GridCells.Adaptive(minSize = CLEANUP_CARD_MIN_WIDTH_DP.dp),
+                modifier = Modifier
+                    .widthIn(max = CLEANUP_MAX_CONTENT_WIDTH_DP.dp)
+                    .fillMaxSize(),
+                contentPadding = PaddingValues(
+                    start = 16.dp + padding.calculateStartPadding(layoutDirection),
+                    top = 16.dp + padding.calculateTopPadding(),
+                    end = 16.dp + padding.calculateEndPadding(layoutDirection),
+                    bottom = 16.dp + padding.calculateBottomPadding(),
+                ),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        stringResource(R.string.cleanup_subtitle),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 4.dp),
+                    )
+                }
+                items(actions, key = { it.title }) { action ->
+                    Card(
+                        onClick = action.onClick,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ),
                     ) {
-                        Surface(
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            shape = MaterialTheme.shapes.medium,
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(14.dp),
                         ) {
-                            Icon(
-                                action.icon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                                modifier = Modifier.padding(12.dp),
-                            )
-                        }
-                        Column(Modifier.weight(1f)) {
-                            Text(
-                                stringResource(action.title),
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.SemiBold,
-                            )
-                            Text(
-                                stringResource(action.subtitle),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                            action.metric?.let { metricText ->
-                                Spacer(Modifier.height(6.dp))
-                                val badgeTone = if (action.priorityBytes > 0L) {
-                                    CountBadgeTone.PRIMARY
-                                } else {
-                                    CountBadgeTone.NEUTRAL
-                                }
-                                ItemCountBadge(text = metricText, tone = badgeTone)
+                            Surface(
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                shape = MaterialTheme.shapes.medium,
+                            ) {
+                                Icon(
+                                    action.icon,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(12.dp),
+                                )
                             }
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    stringResource(action.title),
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    stringResource(action.subtitle),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                action.metric?.let { metricText ->
+                                    Spacer(Modifier.height(6.dp))
+                                    val badgeTone = if (action.priorityBytes > 0L) {
+                                        CountBadgeTone.PRIMARY
+                                    } else {
+                                        CountBadgeTone.NEUTRAL
+                                    }
+                                    ItemCountBadge(text = metricText, tone = badgeTone)
+                                }
+                            }
+                            Icon(
+                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                         }
-                        Icon(
-                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                 }
-            }
-            item {
-                Text(
-                    stringResource(R.string.cleanup_safety_note),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp),
-                )
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    Text(
+                        stringResource(R.string.cleanup_safety_note),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 8.dp, start = 4.dp, end = 4.dp),
+                    )
+                }
             }
         }
     }

@@ -2,8 +2,10 @@ package org.fossify.gallery.compose.screens.editor
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -26,8 +28,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -44,6 +48,9 @@ import org.fossify.gallery.compose.theme.GalleryTheme
 import org.fossify.gallery.compose.theme.Radius
 import org.fossify.gallery.compose.theme.Scrim
 
+private const val EDITOR_SIDE_PANEL_BREAKPOINT_DP = 840
+private const val EDITOR_SIDE_PANEL_WIDTH_DP = 300
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EditScreen(
@@ -55,33 +62,59 @@ fun EditScreen(
 ) {
     val actionsEnabled = state.hasImage && !state.isSaving
 
-    Scaffold(
-        modifier = modifier,
-        topBar = {
-            EditorTopBar(
-                isCropIntent = state.isCropIntent,
-                actionsEnabled = actionsEnabled,
-                backEnabled = !state.isSaving,
-                callbacks = callbacks,
-            )
-        },
-        bottomBar = {
-            EditorBottomPanel(
-                state = state,
-                callbacks = callbacks,
-            )
-        },
-    ) { innerPadding ->
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .background(Color.Black),
-            contentAlignment = Alignment.Center,
-        ) {
-            canvasContent(Modifier.fillMaxSize())
-            if (state.isSaving) {
-                EditorSavingOverlay()
+    val canvasSlot = remember(canvasContent, state.isSaving) {
+        movableContentOf { slotModifier: Modifier ->
+            Box(
+                modifier = slotModifier.background(Color.Black),
+                contentAlignment = Alignment.Center,
+            ) {
+                canvasContent(Modifier.fillMaxSize())
+                if (state.isSaving) {
+                    EditorSavingOverlay()
+                }
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val isLandscapeSidePanel = maxWidth >= EDITOR_SIDE_PANEL_BREAKPOINT_DP.dp && maxWidth > maxHeight
+        Scaffold(
+            topBar = {
+                EditorTopBar(
+                    isCropIntent = state.isCropIntent,
+                    actionsEnabled = actionsEnabled,
+                    backEnabled = !state.isSaving,
+                    callbacks = callbacks,
+                )
+            },
+            bottomBar = {
+                if (!isLandscapeSidePanel) {
+                    EditorBottomPanel(
+                        state = state,
+                        callbacks = callbacks,
+                    )
+                }
+            },
+        ) { innerPadding ->
+            if (isLandscapeSidePanel) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(innerPadding),
+                ) {
+                    canvasSlot(Modifier.weight(1f).fillMaxHeight())
+                    VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                    EditorBottomPanel(
+                        state = state,
+                        callbacks = callbacks,
+                        isSidePanel = true,
+                        modifier = Modifier
+                            .width(EDITOR_SIDE_PANEL_WIDTH_DP.dp)
+                            .fillMaxHeight(),
+                    )
+                }
+            } else {
+                canvasSlot(Modifier.fillMaxSize().padding(innerPadding))
             }
         }
     }

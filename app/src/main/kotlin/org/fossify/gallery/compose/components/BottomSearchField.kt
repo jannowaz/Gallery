@@ -25,6 +25,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -73,6 +74,7 @@ fun BottomSearchField(
     filtersAvailable: Boolean = true,
     hasActiveFilter: Boolean = false,
     placeholderRes: Int = R.string.search_hint_compact,
+    showMenuIcon: Boolean = true,
 ) {
     val s = LocalSpacing.current
     Surface(
@@ -91,22 +93,13 @@ fun BottomSearchField(
         // establishes this row height, so the other controls gain usability without making the
         // bottom chrome any taller.
         Row(Modifier.padding(horizontal = s.xs, vertical = s.xs), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = if (isActive) onClear else onMenuClick, modifier = Modifier.size(48.dp)) {
-                // Keep the button's 48dp slot fixed. Crossfade only the glyph; AnimatedContent
-                // made this slot participate in content measurement whenever focus or text state
-                // changed, which was visible as a tiny horizontal/vertical hitch in the whole row.
-                Crossfade(
-                    targetState = isActive,
-                    animationSpec = AppMotion.short,
-                    label = "searchLeadingIcon",
-                ) { active ->
-                    Icon(
-                        if (active) Icons.AutoMirrored.Filled.ArrowBack else Icons.Default.Menu,
-                        contentDescription = stringResource(if (active) R.string.cd_close else R.string.nav_menu_open),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
+            SearchLeadingButton(
+                isActive = isActive,
+                showMenuIcon = showMenuIcon,
+                onClear = onClear,
+                onMenuClick = onMenuClick,
+                onRequestFocus = { runCatching { focusRequester.requestFocus() } },
+            )
             val placeholderText = stringResource(placeholderRes)
             Box(
                 Modifier
@@ -116,8 +109,11 @@ fun BottomSearchField(
             ) {
                 if (value.isEmpty()) {
                     Text(
-                        placeholderText, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        placeholderText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
                 BasicTextField(
@@ -136,51 +132,110 @@ fun BottomSearchField(
                         .onFocusChanged { onFocusChanged(it.isFocused) },
                 )
             }
-            // Only occupy space when there is a spinner or clear action to display instead of
-            // reserving a dead 48dp gap in the idle search bar on every tab.
-            AnimatedVisibility(
-                visible = searching || value.isNotEmpty(),
-                enter = fadeIn() + expandHorizontally(),
-                exit = fadeOut() + shrinkHorizontally(),
-            ) {
-                Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
-                    if (searching) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    } else if (value.isNotEmpty()) {
-                        IconButton(onClick = onClear, modifier = Modifier.size(48.dp)) {
-                            Icon(
-                                Icons.Default.Close,
-                                stringResource(R.string.cd_clear_search),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
+            SearchTrailingActions(
+                searching = searching,
+                hasQuery = value.isNotEmpty(),
+                filtersAvailable = filtersAvailable,
+                hasActiveFilter = hasActiveFilter,
+                onClear = onClear,
+                onOpenFilterAndView = onOpenFilterAndView,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchLeadingButton(
+    isActive: Boolean,
+    showMenuIcon: Boolean,
+    onClear: () -> Unit,
+    onMenuClick: () -> Unit,
+    onRequestFocus: () -> Unit,
+) {
+    IconButton(
+        onClick = {
+            when {
+                isActive -> onClear()
+                showMenuIcon -> onMenuClick()
+                else -> onRequestFocus()
+            }
+        },
+        modifier = Modifier.size(48.dp),
+    ) {
+        Crossfade(
+            targetState = isActive,
+            animationSpec = AppMotion.short,
+            label = "searchLeadingIcon",
+        ) { active ->
+            val leadingIcon = when {
+                active -> Icons.AutoMirrored.Filled.ArrowBack
+                showMenuIcon -> Icons.Default.Menu
+                else -> Icons.Default.Search
+            }
+            val leadingDescRes = when {
+                active -> R.string.cd_close
+                showMenuIcon -> R.string.nav_menu_open
+                else -> R.string.cd_search
+            }
+            Icon(
+                leadingIcon,
+                contentDescription = stringResource(leadingDescRes),
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SearchTrailingActions(
+    searching: Boolean,
+    hasQuery: Boolean,
+    filtersAvailable: Boolean,
+    hasActiveFilter: Boolean,
+    onClear: () -> Unit,
+    onOpenFilterAndView: () -> Unit,
+) {
+    AnimatedVisibility(
+        visible = searching || hasQuery,
+        enter = fadeIn() + expandHorizontally(),
+        exit = fadeOut() + shrinkHorizontally(),
+    ) {
+        Box(Modifier.size(48.dp), contentAlignment = Alignment.Center) {
+            if (searching) {
+                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+            } else if (hasQuery) {
+                IconButton(onClick = onClear, modifier = Modifier.size(48.dp)) {
+                    Icon(
+                        Icons.Default.Close,
+                        stringResource(R.string.cd_clear_search),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
-            // View & Sort always lives once in each screen's top header (Icons.Default.Tune).
-            // The search bar only exposes FilterList on tabs that actually support media filters,
-            // eliminating the duplicate Tune icon on Albums, Collections and Tags.
-            if (filtersAvailable) {
-                Box {
-                    IconButton(onClick = onOpenFilterAndView, modifier = Modifier.size(48.dp)) {
-                        val filterTint = if (hasActiveFilter) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                        Icon(
-                            imageVector = Icons.Default.FilterList,
-                            contentDescription = stringResource(R.string.filter_label),
-                            tint = filterTint,
-                        )
-                    }
-                    if (hasActiveFilter) {
-                        Box(
-                            Modifier.align(Alignment.TopEnd).offset(x = (-6).dp, y = 6.dp).size(8.dp)
-                                .background(MaterialTheme.colorScheme.primary, CircleShape),
-                        )
-                    }
+        }
+    }
+    if (filtersAvailable) {
+        Box {
+            IconButton(onClick = onOpenFilterAndView, modifier = Modifier.size(48.dp)) {
+                val filterTint = if (hasActiveFilter) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
                 }
+                Icon(
+                    imageVector = Icons.Default.FilterList,
+                    contentDescription = stringResource(R.string.filter_label),
+                    tint = filterTint,
+                )
+            }
+            if (hasActiveFilter) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopEnd)
+                        .offset(x = (-6).dp, y = 6.dp)
+                        .size(8.dp)
+                        .background(MaterialTheme.colorScheme.primary, CircleShape),
+                )
             }
         }
     }

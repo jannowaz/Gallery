@@ -64,6 +64,36 @@ class ZoomableBoxTest {
     }
 
     @Test
+    fun `computeFillScale fills 16x9 video cleanly on 16x10 tablet landscape`() {
+        // Lenovo Legion Y700 (2023) landscape: 2560 x 1600 (16:10 = 1.60)
+        val viewWidth = 2560f
+        val viewHeight = 1600f
+        val contentAspect = 16f / 9f
+
+        val fill = computeFillScale(viewWidth, viewHeight, contentAspect)
+        val expected = (16f / 9f) / (2560f / 1600f) // ~1.111x
+
+        assertEquals(expected, fill, 0.001f)
+        val (_, dispH) = computeDisplaySize(viewWidth, viewHeight, contentAspect)
+        assertEquals(viewHeight, dispH * fill, 0.5f)
+    }
+
+    @Test
+    fun `computeFillScale fills 16x9 video cleanly on 16x10 tablet portrait`() {
+        // Lenovo Legion Y700 (2023) portrait: 1600 x 2560 (10:16 = 0.625)
+        val viewWidth = 1600f
+        val viewHeight = 2560f
+        val contentAspect = 16f / 9f
+
+        val fill = computeFillScale(viewWidth, viewHeight, contentAspect)
+        val expected = (16f / 9f) / (1600f / 2560f) // ~2.844x
+
+        assertEquals(expected, fill, 0.001f)
+        val (_, dispH) = computeDisplaySize(viewWidth, viewHeight, contentAspect)
+        assertEquals(viewHeight, dispH * fill, 0.5f)
+    }
+
+    @Test
     fun `scaling zoom constant matches Media3 RESIZE_MODE_ZOOM`() {
         assertEquals(4, SCALING_ZOOM)
     }

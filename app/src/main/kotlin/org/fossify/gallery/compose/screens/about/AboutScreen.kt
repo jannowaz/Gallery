@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -58,6 +60,8 @@ import org.fossify.gallery.BuildConfig
 import org.fossify.gallery.R
 import org.fossify.gallery.compose.theme.AppMotion
 import org.fossify.gallery.compose.theme.Radius
+
+private const val ABOUT_MAX_CONTENT_WIDTH_DP = 720
 
 private data class OpenSourceComponent(val name: String, val license: String)
 
@@ -101,20 +105,26 @@ fun AboutScreen(onBack: () -> Unit) {
         }
     ) { padding ->
         val layoutDirection = LocalLayoutDirection.current
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = padding.calculateTopPadding())
-                .consumeWindowInsets(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(
-                    start = 16.dp + padding.calculateStartPadding(layoutDirection),
-                    end = 16.dp + padding.calculateEndPadding(layoutDirection),
-                    top = 12.dp,
-                    bottom = 12.dp + padding.calculateBottomPadding(),
-                ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .consumeWindowInsets(padding),
+            contentAlignment = Alignment.TopCenter,
         ) {
+            Column(
+                modifier = Modifier
+                    .widthIn(max = ABOUT_MAX_CONTENT_WIDTH_DP.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(
+                        start = 16.dp + padding.calculateStartPadding(layoutDirection),
+                        end = 16.dp + padding.calculateEndPadding(layoutDirection),
+                        top = 12.dp,
+                        bottom = 12.dp + padding.calculateBottomPadding(),
+                    ),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
             // App identity header
             val ctx = LocalContext.current
             val installedText = remember(ctx) {
@@ -247,6 +257,7 @@ fun AboutScreen(onBack: () -> Unit) {
             }
 
             Spacer(Modifier.height(24.dp))
+            }
         }
     }
 }

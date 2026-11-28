@@ -7,10 +7,12 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,6 +40,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,7 +56,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -244,8 +246,31 @@ fun FavoritesScreen(
                 "empty" -> EmptyState(Icons.Default.FavoriteBorder, stringResource(R.string.no_favorites), subtitle = stringResource(R.string.no_favorites_hint))
                 else -> if (normalizedSearchQuery.isNotBlank() && visibleFavoriteDirs.isEmpty() && visibleFavoriteMedia.isEmpty()) {
                     EmptyState(Icons.Default.SearchOff, stringResource(R.string.no_results), subtitle = stringResource(R.string.no_results_hint), actionLabel = stringResource(R.string.clear_filter), onAction = onClearExternalSearch)
-                } else Column(Modifier.fillMaxSize().padding(8.dp)) {
-                    if (visibleFavoriteDirs.isNotEmpty()) {
+                } else BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp)) {
+                    val availablePaneWidthDp = maxWidth.value.coerceAtLeast(1f)
+                    val isLandscapeTwoPane = maxWidth >= 840.dp && maxWidth > maxHeight &&
+                        visibleFavoriteDirs.isNotEmpty() && visibleFavoriteMedia.isNotEmpty()
+                    val favoriteDirItems = remember(visibleFavoriteDirs, viewSettings.sortBy, viewSettings.sortDesc) {
+                        val asc = when (viewSettings.sortBy) {
+                            SortField.DATE -> visibleFavoriteDirs.sortedBy { it.modified }
+                            SortField.SIZE -> visibleFavoriteDirs.sortedBy { it.size }
+                            SortField.COUNT -> visibleFavoriteDirs.sortedBy { it.mediaCnt }
+                            else -> visibleFavoriteDirs.sortedBy { it.name.lowercase() }
+                        }
+                        (if (viewSettings.sortDesc) asc.reversed() else asc).map {
+                            AlbumGridItem(
+                                key = it.path,
+                                name = it.name,
+                                thumbnailPath = it.tmb,
+                                count = it.mediaCnt,
+                                imageCount = it.imageCount,
+                                videoCount = it.videoCount,
+                            )
+                        }
+                    }
+                    val internalStorageLabel = stringResource(R.string.internal_storage)
+
+                    val foldersHeader: @Composable () -> Unit = {
                         if (hasFolderSelection) {
                             val allPinned = selectedFolderPaths.all { it in ctx.config.pinnedFavoriteFolders }
                             SelectionAppBar(
@@ -255,8 +280,12 @@ fun FavoritesScreen(
                                 actions = {
                                     IconButton(onClick = {
                                         val cur = ctx.config.pinnedFavoriteFolders
-                                        ctx.config.pinnedFavoriteFolders = if (allPinned) cur - selectedFolderPaths else cur + selectedFolderPaths
-                                        org.fossify.gallery.helpers.RefreshBus.trigger(pathsChanged = false, collectionsChanged = false)
+                                        ctx.config.pinnedFavoriteFolders =
+                                            if (allPinned) cur - selectedFolderPaths else cur + selectedFolderPaths
+                                        org.fossify.gallery.helpers.RefreshBus.trigger(
+                                            pathsChanged = false,
+                                            collectionsChanged = false,
+                                        )
                                         selectedFolderPaths = emptySet()
                                     }) {
                                         Icon(
@@ -266,112 +295,187 @@ fun FavoritesScreen(
                                     }
                                     var folderMenuOpen by remember { mutableStateOf(false) }
                                     Box {
-                                        IconButton(onClick = { folderMenuOpen = true }) { Icon(Icons.Default.MoreVert, stringResource(R.string.more_actions)) }
-                                        DropdownMenu(expanded = folderMenuOpen, onDismissRequest = { folderMenuOpen = false }) {
+                                        IconButton(onClick = { folderMenuOpen = true }) {
+                                            Icon(Icons.Default.MoreVert, stringResource(R.string.more_actions))
+                                        }
+                                        DropdownMenu(
+                                            expanded = folderMenuOpen,
+                                            onDismissRequest = { folderMenuOpen = false },
+                                        ) {
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.action_select_all)) },
-                                                onClick = { folderMenuOpen = false; selectedFolderPaths = selectionForAll(selectedFolderPaths, visibleFavoriteDirs.map { it.path }, invert = false) },
+                                                onClick = {
+                                                    folderMenuOpen = false
+                                                    selectedFolderPaths = selectionForAll(
+                                                        selectedFolderPaths,
+                                                        visibleFavoriteDirs.map { it.path },
+                                                        invert = false,
+                                                    )
+                                                },
                                             )
                                             DropdownMenuItem(
                                                 text = { Text(stringResource(R.string.action_invert_selection)) },
-                                                onClick = { folderMenuOpen = false; selectedFolderPaths = selectionForAll(selectedFolderPaths, visibleFavoriteDirs.map { it.path }, invert = true) },
+                                                onClick = {
+                                                    folderMenuOpen = false
+                                                    selectedFolderPaths = selectionForAll(
+                                                        selectedFolderPaths,
+                                                        visibleFavoriteDirs.map { it.path },
+                                                        invert = true,
+                                                    )
+                                                },
                                             )
                                         }
                                     }
                                 },
                             )
                         } else {
-                            Text(stringResource(R.string.favorite_folders), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
+                            Text(
+                                stringResource(R.string.favorite_folders),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
                         }
-                        // Sort the favorite folders by the same field as the media below, so the
-                        // whole tab responds to the sort setting instead of the folder strip staying
-                        // in a fixed order while the media reorders. Same mapping as AlbumsScreen.
-                        val favoriteDirItems = remember(visibleFavoriteDirs, viewSettings.sortBy, viewSettings.sortDesc) {
-                            val asc = when (viewSettings.sortBy) {
-                                SortField.DATE -> visibleFavoriteDirs.sortedBy { it.modified }
-                                SortField.SIZE -> visibleFavoriteDirs.sortedBy { it.size }
-                                SortField.COUNT -> visibleFavoriteDirs.sortedBy { it.mediaCnt }
-                                else -> visibleFavoriteDirs.sortedBy { it.name.lowercase() } // NAME, and RATING (folders have none)
+                    }
+
+                    val mediaPane: @Composable (Modifier) -> Unit = { paneModifier ->
+                        Column(paneModifier) {
+                            Text(
+                                stringResource(R.string.favorite_media),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            )
+                            MediaScreen(
+                                modifier = Modifier.weight(1f),
+                                viewSettings = viewSettings.copy(anchorBottom = false),
+                                ratingFilter = filterState.rating,
+                                tagFilterNames = filterState.tagNames,
+                                tagMatchAll = filterState.tagMatchAll,
+                                pathFilter = filterState.pathFilter,
+                                excludePathFilter = filterState.excludePathFilter,
+                                activeTagName = filterState.activeTagName,
+                                activePathName = filterState.activePathName,
+                                activeCollectionName = filterState.activeCollectionName,
+                                activeFolderFilterName = filterState.activeFolderFilterName,
+                                additionalMediaPaths = filterState.additionalMediaPaths,
+                                minSizeFilter = filterState.minSize,
+                                dateRangeFilter = filterState.dateRange,
+                                addedSince = filterState.addedSince,
+                                typeFilter = filterState.typeFilter,
+                                reviewFilter = filterState.reviewFilter,
+                                onClearFilter = filterActions.clearAll,
+                                onClearRatingFilter = filterActions.clearRating,
+                                onClearTagFilter = filterActions.clearTags,
+                                onRemoveTagFilter = filterActions.removeTag,
+                                onClearTagMatchAll = filterActions.clearTagMatchAll,
+                                onClearPathFilter = filterActions.clearPath,
+                                onClearSizeFilter = filterActions.clearSize,
+                                onClearDateFilter = filterActions.clearDate,
+                                onClearAddedSinceFilter = filterActions.clearAddedSince,
+                                onClearTypeFilter = filterActions.clearType,
+                                onClearReviewFilter = filterActions.clearReview,
+                                mediaOverride = visibleFavoriteMedia,
+                                onNavigateToViewer = onNavigateToViewer,
+                                onSelectionActiveChanged = { hasMediaSelection = it },
+                                tabIndex = tabIndex,
+                                onColumnCountChange = onColumnCountChange,
+                            )
+                        }
+                    }
+
+                    if (isLandscapeTwoPane) {
+                        Row(Modifier.fillMaxSize()) {
+                            Column(Modifier.width(340.dp).fillMaxHeight()) {
+                                foldersHeader()
+                                LibraryAlbumGrid(
+                                    items = favoriteDirItems,
+                                    viewSettings = viewSettings,
+                                    onClick = { item ->
+                                        if (hasFolderSelection) {
+                                            selectedFolderPaths = if (item.key in selectedFolderPaths) {
+                                                selectedFolderPaths - item.key
+                                            } else {
+                                                selectedFolderPaths + item.key
+                                            }
+                                        } else {
+                                            onFolderClick(item.key)
+                                        }
+                                    },
+                                    onLongClick = { item -> selectedFolderPaths = selectedFolderPaths + item.key },
+                                    selectedKeys = selectedFolderPaths,
+                                    pathHint = {
+                                        org.fossify.gallery.compose.components.folderPathHint(
+                                            it.key,
+                                            internalStorageLabel,
+                                        )
+                                    },
+                                    modifier = Modifier.weight(1f),
+                                    tabIndex = tabIndex,
+                                    fastScrollLabel = { index -> favoriteDirItems.getOrNull(index)?.name },
+                                    onColumnCountChange = onColumnCountChange,
+                                    columnsOverride = 2,
+                                )
                             }
-                            (if (viewSettings.sortDesc) asc.reversed() else asc)
-                                .map { AlbumGridItem(key = it.path, name = it.name, thumbnailPath = it.tmb, count = it.mediaCnt, imageCount = it.imageCount, videoCount = it.videoCount) }
+                            VerticalDivider(Modifier.padding(horizontal = 8.dp))
+                            mediaPane(Modifier.weight(1f).fillMaxHeight())
                         }
-                        val folderSectionHeight = if (viewSettings.viewType == ViewType.LIST) {
-                            val rowHeight = if (viewSettings.listDensity == ListDensity.COMPACT) 60 else 80
-                            (favoriteDirItems.size * rowHeight).coerceAtMost(320).dp
-                        } else {
-                            val columns = org.fossify.gallery.compose.util.rememberEffectiveColumnCount(viewSettings.columnCount)
-                            val availableWidth = (LocalConfiguration.current.screenWidthDp - 16).coerceAtLeast(1)
-                            val tileWidth = availableWidth.toFloat() / columns
-                            val rows = ceil(favoriteDirItems.size / columns.toFloat()).toInt()
-                            (rows * (tileWidth + 60f + viewSettings.spacing)).coerceAtMost(320f).dp
+                    } else Column(Modifier.fillMaxSize()) {
+                        if (visibleFavoriteDirs.isNotEmpty()) {
+                            foldersHeader()
+                            val folderSectionHeight = if (viewSettings.viewType == ViewType.LIST) {
+                                val rowHeight = if (viewSettings.listDensity == ListDensity.COMPACT) 60 else 80
+                                (favoriteDirItems.size * rowHeight).coerceAtMost(320).dp
+                            } else {
+                                val columns = org.fossify.gallery.compose.util.rememberEffectiveColumnCount(
+                                    base = viewSettings.columnCount,
+                                    maxColumns = org.fossify.gallery.compose.util.DEFAULT_ALBUM_MAX_COLUMNS,
+                                    minTileWidthDp = org.fossify.gallery.compose.util.DEFAULT_ALBUM_MIN_TILE_DP,
+                                )
+                                val tileWidth = availablePaneWidthDp / columns
+                                val rows = ceil(favoriteDirItems.size / columns.toFloat()).toInt()
+                                (rows * (tileWidth + 60f + viewSettings.spacing)).coerceAtMost(320f).dp
+                            }
+                            LibraryAlbumGrid(
+                                items = favoriteDirItems,
+                                viewSettings = viewSettings,
+                                onClick = { item ->
+                                    if (hasFolderSelection) {
+                                        selectedFolderPaths = if (item.key in selectedFolderPaths) {
+                                            selectedFolderPaths - item.key
+                                        } else {
+                                            selectedFolderPaths + item.key
+                                        }
+                                    } else {
+                                        onFolderClick(item.key)
+                                    }
+                                },
+                                onLongClick = { item -> selectedFolderPaths = selectedFolderPaths + item.key },
+                                selectedKeys = selectedFolderPaths,
+                                pathHint = {
+                                    org.fossify.gallery.compose.components.folderPathHint(
+                                        it.key,
+                                        internalStorageLabel,
+                                    )
+                                },
+                                modifier = Modifier.height(folderSectionHeight),
+                                tabIndex = tabIndex,
+                                fastScrollLabel = { index -> favoriteDirItems.getOrNull(index)?.name },
+                                onColumnCountChange = onColumnCountChange,
+                            )
+                            if (visibleFavoriteMedia.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 8.dp))
                         }
-                        val internalStorageLabel = stringResource(R.string.internal_storage)
-                        LibraryAlbumGrid(
-                            items = favoriteDirItems,
-                            viewSettings = viewSettings,
-                            onClick = { item -> if (hasFolderSelection) selectedFolderPaths = if (item.key in selectedFolderPaths) selectedFolderPaths - item.key else selectedFolderPaths + item.key else onFolderClick(item.key) },
-                            onLongClick = { item -> selectedFolderPaths = selectedFolderPaths + item.key },
-                            selectedKeys = selectedFolderPaths,
-                            pathHint = { org.fossify.gallery.compose.components.folderPathHint(it.key, internalStorageLabel) },
-                            modifier = Modifier.height(folderSectionHeight),
-                            tabIndex = tabIndex,
-                            fastScrollLabel = { index -> favoriteDirItems.getOrNull(index)?.name },
-                            onColumnCountChange = onColumnCountChange,
-                        )
-                        if (visibleFavoriteMedia.isNotEmpty()) HorizontalDivider(Modifier.padding(vertical = 8.dp))
-                    }
-                    if (visibleFavoriteMedia.isEmpty() && visibleFavoriteDirs.isNotEmpty()) {
-                        // A folder-only favorites state used to leave the whole lower half of the
-                        // screen blank. Keep the folder section compact, then make the remaining
-                        // space purposeful with the same calm empty-state language used elsewhere.
-                        EmptyState(
-                            icon = Icons.Default.StarBorder,
-                            title = stringResource(R.string.no_favorite_media),
-                            subtitle = stringResource(R.string.no_favorite_media_hint),
-                            modifier = Modifier.weight(1f),
-                        )
-                    }
-                    if (visibleFavoriteMedia.isNotEmpty()) {
-                        Text(stringResource(R.string.favorite_media), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp))
-                        // anchorBottom is meant to bottom-anchor only the favorites FIRST view (the
-                        // folder list above), not the media display within - so strip it here, keeping
-                        // the media grid in its normal top-down order regardless of the setting.
-                        MediaScreen(
-                            modifier = Modifier.weight(1f),
-                            viewSettings = viewSettings.copy(anchorBottom = false),
-                            ratingFilter = filterState.rating,
-                            tagFilterNames = filterState.tagNames,
-                            tagMatchAll = filterState.tagMatchAll,
-                            pathFilter = filterState.pathFilter,
-                            excludePathFilter = filterState.excludePathFilter,
-                            activeTagName = filterState.activeTagName,
-                            activePathName = filterState.activePathName,
-                            activeCollectionName = filterState.activeCollectionName,
-                            activeFolderFilterName = filterState.activeFolderFilterName,
-                            additionalMediaPaths = filterState.additionalMediaPaths,
-                            minSizeFilter = filterState.minSize,
-                            dateRangeFilter = filterState.dateRange,
-                            addedSince = filterState.addedSince,
-                            typeFilter = filterState.typeFilter,
-                            reviewFilter = filterState.reviewFilter,
-                            onClearFilter = filterActions.clearAll,
-                            onClearRatingFilter = filterActions.clearRating,
-                            onClearTagFilter = filterActions.clearTags,
-                            onRemoveTagFilter = filterActions.removeTag,
-                            onClearTagMatchAll = filterActions.clearTagMatchAll,
-                            onClearPathFilter = filterActions.clearPath,
-                            onClearSizeFilter = filterActions.clearSize,
-                            onClearDateFilter = filterActions.clearDate,
-                            onClearAddedSinceFilter = filterActions.clearAddedSince,
-                            onClearTypeFilter = filterActions.clearType,
-                            onClearReviewFilter = filterActions.clearReview,
-                            mediaOverride = visibleFavoriteMedia,
-                            onNavigateToViewer = onNavigateToViewer,
-                            onSelectionActiveChanged = { hasMediaSelection = it },
-                            tabIndex = tabIndex,
-                            onColumnCountChange = onColumnCountChange,
-                        )
+                        if (visibleFavoriteMedia.isEmpty() && visibleFavoriteDirs.isNotEmpty()) {
+                            EmptyState(
+                                icon = Icons.Default.StarBorder,
+                                title = stringResource(R.string.no_favorite_media),
+                                subtitle = stringResource(R.string.no_favorite_media_hint),
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                        if (visibleFavoriteMedia.isNotEmpty()) {
+                            mediaPane(Modifier.weight(1f).fillMaxWidth())
+                        }
                     }
                 }
             }
