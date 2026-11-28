@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -506,15 +507,16 @@ fun RecycleBinScreen(
                             }
                         }
                     } else {
-                        LazyColumn(
-                            Modifier.fillMaxSize(),
-                            contentPadding = PaddingValues(
-                                start = 8.dp,
-                                top = 8.dp,
-                                end = 8.dp,
-                                bottom = 8.dp + padding.calculateBottomPadding(),
-                            ),
-                        ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                            LazyColumn(
+                                Modifier.widthIn(max = 840.dp).fillMaxSize(),
+                                contentPadding = PaddingValues(
+                                    start = 8.dp,
+                                    top = 8.dp,
+                                    end = 8.dp,
+                                    bottom = 8.dp + padding.calculateBottomPadding(),
+                                ),
+                            ) {
                             items(filtered, key = { it.path }) { m ->
                                 val isChecked = m.path in selected
                                 Row(
@@ -583,6 +585,7 @@ fun RecycleBinScreen(
                                 }
                                 HorizontalDivider(Modifier.padding(start = 92.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.3f))
                             }
+                        }
                         }
                     }
                 }

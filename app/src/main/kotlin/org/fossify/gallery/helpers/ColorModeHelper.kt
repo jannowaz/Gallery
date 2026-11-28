@@ -38,6 +38,18 @@ object ColorModeHelper {
         )
     }
 
+    fun setColorModeForVideo(activity: Activity?, isHdr: Boolean, ultraHdr: Boolean = true) {
+        val target = activity ?: return
+        setColorMode(
+            activity = target,
+            colorMode = if (ultraHdr && isHdr) {
+                ActivityInfo.COLOR_MODE_HDR
+            } else {
+                ActivityInfo.COLOR_MODE_DEFAULT
+            },
+        )
+    }
+
     fun resetColorMode(activity: Activity?) {
         activity?.window?.setColorMode(ActivityInfo.COLOR_MODE_DEFAULT)
     }

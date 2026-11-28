@@ -27,9 +27,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.itemsIndexed as gridItemsIndexed
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -174,29 +178,45 @@ fun CompressionReviewScreen(onBack: () -> Unit) {
                     )
                 }
                 if (visibleDone.size > 1) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        OutlinedButton(
-                            onClick = { pendingBulkAction = "keep_new" },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                        Row(
+                            Modifier
+                                .widthIn(max = 720.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text(stringResource(R.string.action_keep_all_new))
-                        }
-                        OutlinedButton(
-                            onClick = { pendingBulkAction = "keep_original" },
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                        ) {
-                            Text(stringResource(R.string.action_keep_all_original))
+                            OutlinedButton(
+                                onClick = { pendingBulkAction = "keep_new" },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            ) {
+                                Text(stringResource(R.string.action_keep_all_new))
+                            }
+                            OutlinedButton(
+                                onClick = { pendingBulkAction = "keep_original" },
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                            ) {
+                                Text(stringResource(R.string.action_keep_all_original))
+                            }
                         }
                     }
                 }
-                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(8.dp)) {
-                    items(pending, key = { "p${it.id}" }) { item -> PendingCard(item) }
-                    items(failed, key = { "f${it.id}" }) { item -> FailedCard(item, onDismiss = { vm.dismissFailed(item) }) }
-                    itemsIndexed(visibleDone, key = { _, it -> "d${it.id}" }) { index, item -> DoneCard(item, onClick = { openedIndex = index }) }
-                    item { Spacer(Modifier.height(80.dp)) }
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 340.dp),
+                        modifier = Modifier.widthIn(max = 1040.dp).fillMaxSize(),
+                        contentPadding = PaddingValues(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        gridItems(pending, key = { "p${it.id}" }) { item -> PendingCard(item) }
+                        gridItems(failed, key = { "f${it.id}" }) { item ->
+                            FailedCard(item, onDismiss = { vm.dismissFailed(item) })
+                        }
+                        gridItemsIndexed(visibleDone, key = { _, it -> "d${it.id}" }) { index, item ->
+                            DoneCard(item, onClick = { openedIndex = index })
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(80.dp)) }
+                    }
                 }
             }
         }
@@ -354,27 +374,40 @@ private fun CompareViewerPager(
             }
             if (current != null) {
                 val percent = if (current.originalSize > 0) (100 - (current.resultSize * 100 / current.originalSize)).toInt() else 0
-                Text(
-                    stringResource(R.string.compression_saved_percent, formatBytes(current.originalSize), formatBytes(current.resultSize), percent),
-                    style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
-                    color = MaterialTheme.colorScheme.tertiary,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-                Row(
-                    Modifier.fillMaxWidth().padding(16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    OutlinedButton(
-                        onClick = { onKeepOriginal(current) },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                    Text(
+                        stringResource(
+                            R.string.compression_saved_percent,
+                            formatBytes(current.originalSize),
+                            formatBytes(current.resultSize),
+                            percent,
+                        ),
+                        style = MaterialTheme.typography.labelMedium.copy(fontFeatureSettings = "tnum"),
+                        color = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    )
+                    Row(
+                        Modifier
+                            .widthIn(max = 560.dp)
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Text(stringResource(R.string.action_keep_original))
-                    }
-                    Button(
-                        onClick = { onKeepNew(current) },
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                    ) {
-                        Text(stringResource(R.string.action_keep_new))
+                        OutlinedButton(
+                            onClick = { onKeepOriginal(current) },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.action_keep_original))
+                        }
+                        Button(
+                            onClick = { onKeepNew(current) },
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                        ) {
+                            Text(stringResource(R.string.action_keep_new))
+                        }
                     }
                 }
             }

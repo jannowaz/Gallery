@@ -34,8 +34,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -46,6 +48,7 @@ import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import kotlinx.coroutines.CancellationException
@@ -65,6 +68,7 @@ import org.fossify.gallery.compose.util.BlurState
 import org.fossify.gallery.compose.util.PipState
 import org.fossify.gallery.compose.util.privacyBlur
 import org.fossify.gallery.extensions.config
+import org.fossify.gallery.helpers.ColorModeHelper
 import java.io.File
 
 const val SCALING_FIT = 0
@@ -80,7 +84,7 @@ private const val SPEED_DOUBLE = 2f
 private const val SPEED_TRIPLE = 3f
 private const val SCRUB_EXTRACT_DELAY_MS = 400L
 private const val NEAR_END_THRESHOLD_MS = 500L
-private const val POSITION_POLL_INTERVAL_MS = 500L
+private const val POSITION_POLL_INTERVAL_MS = 100L
 private const val DOUBLE_TAP_SEEK_MS = 10_000L
 private const val MICROS_PER_MILLI = 1000L
 private const val THIRD_DIVISOR = 3f
@@ -115,13 +119,17 @@ fun VideoPage(
     onScrubbingChange: (Boolean) -> Unit = {},
 ) {
     val ctx = LocalContext.current
+    val haptic = LocalHapticFeedback.current
     val zoom = rememberZoomState()
     val latestOnZoomChange by rememberUpdatedState(onZoomChange)
     val latestOnCaptureFrame by rememberUpdatedState(onCaptureFrame)
     val latestOnScrubbingChange by rememberUpdatedState(onScrubbingChange)
 
     var isPlaying by remember(path) { mutableStateOf(ctx.config.autoplayVideos) }
-    val playbackSpeed = sessionPlaybackSpeed ?: sanitizeVideoPlaybackSpeed(ctx.config.playbackSpeed)
+    var isSpeedBoostActive by remember(path) { mutableStateOf(false) }
+    var isHdrVideo by remember(path) { mutableStateOf(false) }
+    val basePlaybackSpeed = sessionPlaybackSpeed ?: sanitizeVideoPlaybackSpeed(ctx.config.playbackSpeed)
+    val effectivePlaybackSpeed = resolveEffectiveVideoSpeed(basePlaybackSpeed, isSpeedBoostActive)
     var playerError by remember(path) { mutableStateOf<PlaybackException?>(null) }
     var isBuffering by remember(path) { mutableStateOf(false) }
     var scrubFraction by remember { mutableFloatStateOf(-1f) }
@@ -138,6 +146,9 @@ fun VideoPage(
                 latestOnScrubbingChange(false)
             }
         }
+    }
+    LaunchedEffect(isCurrentPage, isPlaying) {
+        if (!isCurrentPage || !isPlaying) isSpeedBoostActive = false
     }
     LaunchedEffect(zoom.isZoomed, isCurrentPage) {
         if (isCurrentPage) latestOnZoomChange(zoom.isZoomed)
@@ -169,10 +180,11 @@ fun VideoPage(
 
     val player = rememberVideoExoPlayer(
         path = path,
-        playbackSpeed = playbackSpeed,
+        playbackSpeed = effectivePlaybackSpeed,
         isCurrentPage = isCurrentPage,
         onPlayingChange = { isPlaying = it },
         onBufferingChange = { isBuffering = it },
+        onHdrChange = { isHdrVideo = it },
         onError = { playerError = it },
     )
 
@@ -183,11 +195,6 @@ fun VideoPage(
     LaunchedEffect(player) { playerView.player = player; positionMs = player.currentPosition }
     LaunchedEffect(scalingMode) { playerView.resizeMode = scalingMode }
     LaunchedEffect(isPlaying, isCurrentPage) { playerView.keepScreenOn = isPlaying && isCurrentPage }
-    LaunchedEffect(pipRequest, isCurrentPage) {
-        if (pipRequest > 0 && isCurrentPage) {
-            enterVideoPip(ctx as? Activity, pipAspect, player, isPlaying)
-        }
-    }
 
     VideoFrameCaptureAndPipEffects(
         path = path,
@@ -197,8 +204,11 @@ fun VideoPage(
         frameMutex = frameMutex,
         retrieverReady = retrieverReady,
         captureFrameRequest = captureFrameRequest,
+        pipRequest = pipRequest,
         isCurrentPage = isCurrentPage,
         isPlaying = isPlaying,
+        showUi = showUi,
+        isHdrVideo = isHdrVideo,
         pipAspect = pipAspect,
         onCaptureFrame = latestOnCaptureFrame,
         onPositionTick = { positionMs = it },
@@ -218,10 +228,19 @@ fun VideoPage(
                 zoomHud.show(filled)
                 onInteract()
             },
+            onSpeedBoostStart = {
+                if (isPlaying && !zoom.isZoomed) {
+                    isSpeedBoostActive = true
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                }
+            },
+            onSpeedBoostEnd = { isSpeedBoostActive = false },
         )
 
-        VideoZoomHudPill(
-            labelResId = zoomHud.labelResId,
+        VideoStatusHudPill(
+            speedBoostActive = isSpeedBoostActive,
+            effectiveSpeed = effectivePlaybackSpeed,
+            zoomLabelResId = zoomHud.labelResId,
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .statusBarsPadding()
@@ -347,6 +366,8 @@ private fun VideoPlayerSurface(
     onSeekPosition: (Long) -> Unit,
     onScalingModeChange: (Int) -> Unit,
     onZoomToggle: (Boolean) -> Unit,
+    onSpeedBoostStart: () -> Unit,
+    onSpeedBoostEnd: () -> Unit,
 ) {
     AndroidView(
         factory = { playerView },
@@ -385,6 +406,8 @@ private fun VideoPlayerSurface(
                     if (scalingMode != SCALING_FIT) onScalingModeChange(SCALING_FIT)
                     onZoomToggle(true)
                 },
+                onLongPressStart = onSpeedBoostStart,
+                onLongPressEnd = onSpeedBoostEnd,
             )
             .privacyBlur(BlurRadius.viewer, BlurState.enabled),
     )
@@ -449,11 +472,13 @@ private fun rememberVideoExoPlayer(
     isCurrentPage: Boolean,
     onPlayingChange: (Boolean) -> Unit,
     onBufferingChange: (Boolean) -> Unit,
+    onHdrChange: (Boolean) -> Unit,
     onError: (PlaybackException) -> Unit,
 ): ExoPlayer {
     val ctx = LocalContext.current
     val latestOnPlaying by rememberUpdatedState(onPlayingChange)
     val latestOnBuffering by rememberUpdatedState(onBufferingChange)
+    val latestOnHdr by rememberUpdatedState(onHdrChange)
     val latestOnError by rememberUpdatedState(onError)
 
     val player = remember(path) { buildVideoExoPlayer(ctx, path, playbackSpeed) }
@@ -480,6 +505,12 @@ private fun rememberVideoExoPlayer(
             override fun onIsPlayingChanged(playing: Boolean) = latestOnPlaying(playing)
             override fun onPlaybackStateChanged(state: Int) =
                 latestOnBuffering(state == Player.STATE_BUFFERING)
+            override fun onTracksChanged(tracks: Tracks) {
+                val transfer = player.videoFormat?.colorInfo?.colorTransfer
+                latestOnHdr(
+                    transfer == C.COLOR_TRANSFER_ST2084 || transfer == C.COLOR_TRANSFER_HLG,
+                )
+            }
             override fun onPlayerError(error: PlaybackException) = latestOnError(error)
         }
         player.addListener(listener)
@@ -515,8 +546,11 @@ private fun VideoFrameCaptureAndPipEffects(
     frameMutex: Mutex,
     retrieverReady: Boolean,
     captureFrameRequest: Int,
+    pipRequest: Int,
     isCurrentPage: Boolean,
     isPlaying: Boolean,
+    showUi: Boolean,
+    isHdrVideo: Boolean,
     pipAspect: Rational?,
     onCaptureFrame: (Bitmap?) -> Unit,
     onPositionTick: (Long) -> Unit,
@@ -524,6 +558,21 @@ private fun VideoFrameCaptureAndPipEffects(
     val ctx = LocalContext.current
     val latestOnCaptureFrame by rememberUpdatedState(onCaptureFrame)
     val latestOnPositionTick by rememberUpdatedState(onPositionTick)
+
+    LaunchedEffect(pipRequest, isCurrentPage) {
+        if (pipRequest > 0 && isCurrentPage) {
+            enterVideoPip(ctx as? Activity, pipAspect, player, isPlaying)
+        }
+    }
+    LaunchedEffect(isCurrentPage, isHdrVideo) {
+        if (isCurrentPage) {
+            ColorModeHelper.setColorModeForVideo(
+                activity = ctx as? Activity,
+                isHdr = isHdrVideo,
+                ultraHdr = ctx.config.ultraHdrRendering,
+            )
+        }
+    }
 
     LaunchedEffect(captureFrameRequest, isCurrentPage, player) {
         if (captureFrameRequest <= 0 || !isCurrentPage) return@LaunchedEffect
@@ -553,10 +602,12 @@ private fun VideoFrameCaptureAndPipEffects(
             updateAutoPipParams(ctx as? Activity, null)
         }
     }
-    LaunchedEffect(isCurrentPage, isPlaying) {
-        while (isCurrentPage && isPlaying) {
-            latestOnPositionTick(player.currentPosition)
+    LaunchedEffect(isCurrentPage, isPlaying, showUi) {
+        if (!isCurrentPage || !showUi) return@LaunchedEffect
+        latestOnPositionTick(player.currentPosition)
+        while (isPlaying) {
             delay(POSITION_POLL_INTERVAL_MS)
+            latestOnPositionTick(player.currentPosition)
         }
     }
 }

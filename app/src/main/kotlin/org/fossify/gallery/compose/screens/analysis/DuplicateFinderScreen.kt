@@ -21,10 +21,15 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -114,7 +119,7 @@ fun DuplicateFinderScreen(
         }
     }
 
-    val listState = rememberLazyListState()
+    val listState = rememberLazyGridState()
     var manualToolsExpanded by remember { mutableStateOf(false) }
     var substringQuery by remember { mutableStateOf("") }
     val folderCounts = remember(state.groups) { buildFolderGroupCounts(state.groups) }
@@ -757,7 +762,7 @@ private fun DuplicateManualSelectionPanel(
 @Composable
 private fun DuplicateResultsListSection(
     state: DuplicateState,
-    listState: androidx.compose.foundation.lazy.LazyListState,
+    listState: LazyGridState,
     filteredGroups: List<DuplicateGroup>,
     folderCounts: List<Pair<String, Int>>,
     visibleGroupKeys: Set<String>,
@@ -818,32 +823,36 @@ private fun DuplicateResultsListSection(
                     )
                 }
             }
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(8.dp),
-            ) {
-                items(filteredGroups, key = { it.targetKey }) { group ->
-                    val groupKey = group.targetKey
-                    DuplicateGroupCard(
-                        group = group,
-                        similar = state.mode == DuplicateMode.SIMILAR,
-                        selected = state.selectedForDeletion,
-                        groupSelected = groupKey in selectedVisibleGroupKeys,
-                        onToggleGroup = {
-                            val next = if (groupKey in selectedGroupKeys) {
-                                selectedGroupKeys - groupKey
-                            } else {
-                                selectedGroupKeys + groupKey
-                            }
-                            onUpdateSelectedGroupKeys(next)
-                        },
-                        onToggle = onToggleFileSelection,
-                        onView = onNavigateToViewer,
-                        onSelectFolder = onSelectAllInFolder,
-                    )
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 420.dp),
+                    state = listState,
+                    modifier = Modifier.widthIn(max = 1120.dp).fillMaxSize(),
+                    contentPadding = PaddingValues(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    gridItems(filteredGroups, key = { it.targetKey }) { group ->
+                        val groupKey = group.targetKey
+                        DuplicateGroupCard(
+                            group = group,
+                            similar = state.mode == DuplicateMode.SIMILAR,
+                            selected = state.selectedForDeletion,
+                            groupSelected = groupKey in selectedVisibleGroupKeys,
+                            onToggleGroup = {
+                                val next = if (groupKey in selectedGroupKeys) {
+                                    selectedGroupKeys - groupKey
+                                } else {
+                                    selectedGroupKeys + groupKey
+                                }
+                                onUpdateSelectedGroupKeys(next)
+                            },
+                            onToggle = onToggleFileSelection,
+                            onView = onNavigateToViewer,
+                            onSelectFolder = onSelectAllInFolder,
+                        )
+                    }
+                    item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(12.dp)) }
                 }
-                item { Spacer(Modifier.height(12.dp)) }
             }
         } else if (state.scanDone && !state.isScanning) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

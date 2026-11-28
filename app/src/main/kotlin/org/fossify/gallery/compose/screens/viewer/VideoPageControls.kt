@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -20,6 +21,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FastForward
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
 import androidx.compose.material.icons.filled.Pause
@@ -113,6 +115,11 @@ internal fun nextVideoPlaybackSpeed(current: Float): Float {
     return VIDEO_PLAYBACK_SPEEDS[(idx + 1) % VIDEO_PLAYBACK_SPEEDS.size]
 }
 
+private const val SPEED_BOOST_TARGET = 2f
+
+internal fun resolveEffectiveVideoSpeed(baseSpeed: Float, boostActive: Boolean): Float =
+    if (boostActive) maxOf(SPEED_BOOST_TARGET, baseSpeed) else baseSpeed
+
 internal fun formatPlaybackSpeed(speed: Float): String =
     if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
 
@@ -174,20 +181,41 @@ internal fun VideoPageOverlayControls(
 }
 
 @Composable
-internal fun VideoZoomHudPill(
-    @StringRes labelResId: Int?,
+internal fun VideoStatusHudPill(
+    speedBoostActive: Boolean,
+    effectiveSpeed: Float,
+    @StringRes zoomLabelResId: Int?,
     modifier: Modifier = Modifier,
 ) {
+    val visible = speedBoostActive || zoomLabelResId != null
     AnimatedVisibility(
-        visible = labelResId != null,
+        visible = visible,
         modifier = modifier,
         enter = fadeIn(AppMotion.short),
         exit = fadeOut(AppMotion.medium),
     ) {
-        if (labelResId != null) {
-            Surface(shape = RoundedCornerShape(Radius.xl), color = Scrim.a85) {
+        Surface(shape = RoundedCornerShape(Radius.xl), color = Scrim.a85) {
+            if (speedBoostActive) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FastForward,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = formatPlaybackSpeed(effectiveSpeed),
+                        color = Color.White,
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            } else if (zoomLabelResId != null) {
                 Text(
-                    text = stringResource(labelResId),
+                    text = stringResource(zoomLabelResId),
                     color = Color.White,
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),

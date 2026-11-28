@@ -94,6 +94,21 @@ class ZoomableBoxTest {
     }
 
     @Test
+    fun `computeOneHandedZoomFactor zooms in on downward drag and out on upward drag`() {
+        assertEquals(1f, computeOneHandedZoomFactor(0f), 0.0001f)
+        assertTrue(computeOneHandedZoomFactor(120f) > 1.5f)
+        assertTrue(computeOneHandedZoomFactor(-120f) < 0.7f)
+    }
+
+    @Test
+    fun `resolveEffectiveVideoSpeed boosts to 2x when active and preserves higher base speed`() {
+        assertEquals(1f, resolveEffectiveVideoSpeed(1f, boostActive = false), 0.001f)
+        assertEquals(2f, resolveEffectiveVideoSpeed(1f, boostActive = true), 0.001f)
+        assertEquals(2f, resolveEffectiveVideoSpeed(1.5f, boostActive = true), 0.001f)
+        assertEquals(3f, resolveEffectiveVideoSpeed(3f, boostActive = true), 0.001f)
+    }
+
+    @Test
     fun `scaling zoom constant matches Media3 RESIZE_MODE_ZOOM`() {
         assertEquals(4, SCALING_ZOOM)
     }

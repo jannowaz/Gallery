@@ -9,13 +9,6 @@ import androidx.compose.animation.core.animate
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.calculateCentroid
-import androidx.compose.foundation.gestures.calculatePan
-import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -31,7 +24,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -40,6 +32,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.exp
 
 const val ZOOM_MIN = 1f
 const val ZOOM_MAX = 6f
@@ -55,6 +48,10 @@ private const val MIN_ASPECT_RATIO = 0.01f
 private const val MINIMAP_RECT_ALPHA = 0.85f
 private const val MINIMAP_STROKE_DP = 1.5f
 private const val HALF = 0.5f
+private const val ONE_HANDED_ZOOM_SENSITIVITY = 0.006f
+
+internal fun computeOneHandedZoomFactor(deltaYPx: Float): Float =
+    exp(deltaYPx * ONE_HANDED_ZOOM_SENSITIVITY)
 
 internal fun computeRawFillScale(viewWidth: Float, viewHeight: Float, contentAspect: Float): Float {
     if (viewWidth <= 0f || viewHeight <= 0f || contentAspect <= 0f) return ZOOM_MIN
@@ -89,6 +86,7 @@ class ZoomState(private val scope: CoroutineScope) {
         private set
     var contentAspect by mutableFloatStateOf(0f)
         private set
+    internal var oneHandedZoomActive = false
 
     fun updateContentAspect(a: Float) {
         if (a > 0f) {
@@ -272,14 +270,19 @@ fun Modifier.zoomable(
     preferFillOnDoubleTap: Boolean = false,
     snapToFill: Boolean = false,
     onSnapToFill: (() -> Unit)? = null,
+    onLongPressStart: (() -> Unit)? = null,
+    onLongPressEnd: (() -> Unit)? = null,
 ): Modifier = this
-    .pointerInput(onDoubleTap, preferFillOnDoubleTap) {
-        detectTapGestures(
-            onTap = { onSingleTap() },
-            onDoubleTap = { pos ->
-                onDoubleTap?.invoke(pos, size)
-                    ?: state.cycleZoom(pos, size, preferFill = preferFillOnDoubleTap)
-            },
+    .pointerInput(onDoubleTap, preferFillOnDoubleTap, snapToFill, onSnapToFill, onLongPressStart, onLongPressEnd) {
+        handleZoomTapAndHoldGestures(
+            state = state,
+            onSingleTap = onSingleTap,
+            onDoubleTap = onDoubleTap,
+            preferFillOnDoubleTap = preferFillOnDoubleTap,
+            snapToFill = snapToFill,
+            onSnapToFill = onSnapToFill,
+            onLongPressStart = onLongPressStart,
+            onLongPressEnd = onLongPressEnd,
         )
     }
     .pointerInput(snapToFill, onSnapToFill) {
@@ -290,41 +293,6 @@ fun Modifier.zoomable(
             onSnapToFill = onSnapToFill,
         )
     }
-
-private suspend fun androidx.compose.ui.input.pointer.PointerInputScope.handleZoomTransformGestures(
-    state: ZoomState,
-    onZoomGestureStart: (() -> Unit)?,
-    snapToFill: Boolean,
-    onSnapToFill: (() -> Unit)?,
-) {
-    awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false)
-        var zoomStartNotified = false
-        var didPinch = false
-        do {
-            val event = awaitPointerEvent()
-            val pressedCount = event.changes.count { it.pressed }
-            if (pressedCount >= 2) didPinch = true
-            // At scale 1 a single finger must pass through to the pager; only handle
-            // transforms when already zoomed or when at least two fingers are down (pinch).
-            if (state.isZoomed || pressedCount >= 2) {
-                if (!state.isZoomed && !zoomStartNotified) {
-                    zoomStartNotified = true
-                    onZoomGestureStart?.invoke()
-                }
-                val zoom = event.calculateZoom()
-                val pan = event.calculatePan()
-                if (zoom != 1f || pan != Offset.Zero) {
-                    state.onTransform(event.calculateCentroid(), pan, zoom, size)
-                    event.changes.forEach { if (it.positionChanged()) it.consume() }
-                }
-            }
-        } while (event.changes.any { it.pressed })
-        if (snapToFill && didPinch && state.snapToFillIfClose()) {
-            onSnapToFill?.invoke()
-        }
-    }
-}
 
 @Composable
 fun ZoomMinimap(state: ZoomState, modifier: Modifier = Modifier, boxWidth: Dp = 56.dp) {

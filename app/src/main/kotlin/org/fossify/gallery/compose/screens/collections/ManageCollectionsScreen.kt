@@ -24,8 +24,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -170,16 +172,22 @@ fun ManageCollectionsScreen(
             )
         } else {
             val layoutDirection = LocalLayoutDirection.current
-            LazyColumn(
+            Box(
                 modifier = Modifier.fillMaxSize().consumeWindowInsets(padding),
-                contentPadding = PaddingValues(
-                    start = 12.dp + padding.calculateStartPadding(layoutDirection),
-                    top = 12.dp + padding.calculateTopPadding(),
-                    end = 12.dp + padding.calculateEndPadding(layoutDirection),
-                    bottom = 88.dp + padding.calculateBottomPadding(),
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentAlignment = Alignment.TopCenter,
             ) {
+                LazyVerticalGrid(
+                    columns = GridCells.Adaptive(minSize = 340.dp),
+                    modifier = Modifier.widthIn(max = 960.dp).fillMaxSize(),
+                    contentPadding = PaddingValues(
+                        start = 12.dp + padding.calculateStartPadding(layoutDirection),
+                        top = 12.dp + padding.calculateTopPadding(),
+                        end = 12.dp + padding.calculateEndPadding(layoutDirection),
+                        bottom = 88.dp + padding.calculateBottomPadding(),
+                    ),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
                 items(collections, key = { it.id }) { coll ->
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable { onCollectionClick(coll) },
@@ -241,6 +249,7 @@ fun ManageCollectionsScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

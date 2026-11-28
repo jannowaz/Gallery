@@ -46,11 +46,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +60,8 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -129,6 +133,7 @@ fun VideoTrimmerSheet(
     videoPath: String,
     onDismiss: () -> Unit,
     onTrimSaved: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val ctx = LocalContext.current
     val res = androidx.compose.ui.platform.LocalResources.current
@@ -152,6 +157,254 @@ fun VideoTrimmerSheet(
         }
     }
 
+    val player = rememberTrimmerExoPlayer(
+        videoPath = videoPath,
+        removeAudio = removeAudio,
+        durationMs = durationMs,
+        trimStartMs = trimStartMs,
+        trimEndMs = trimEndMs,
+        onDurationReady = { dur ->
+            if (durationMs <= 0L) {
+                durationMs = dur
+                trimStartMs = 0L
+                trimEndMs = dur
+            }
+        },
+        onPlayingChange = { isPlaying = it },
+        onDisposePlayer = { exportJob?.cancel() },
+    )
+
+    val canSave = !exporting && durationMs > 0L && (trimStartMs > 0L || trimEndMs < durationMs || removeAudio)
+    val density = LocalDensity.current
+    val container = LocalWindowInfo.current.containerSize
+    val windowWidthDp = with(density) { container.width.toDp().value }
+    val windowHeightDp = with(density) { container.height.toDp().value }
+    val isLandscapeWide = windowWidthDp >= 840f && windowWidthDp > windowHeightDp
+
+    val previewContent = remember(player, isPlaying) {
+        movableContentOf { previewModifier: Modifier ->
+            VideoTrimmerPreviewBox(
+                player = player,
+                isPlaying = isPlaying,
+                modifier = previewModifier,
+            )
+        }
+    }
+
+    val onSaveCopy = {
+        player.pause()
+        exporting = true
+        exportProgress = 0
+        exportJob = scope.launch {
+            runTrimVideoExport(
+                ctx = ctx,
+                res = res,
+                videoPath = videoPath,
+                startMs = trimStartMs,
+                endMs = trimEndMs,
+                removeAudio = removeAudio,
+                onProgress = { pct -> exportProgress = pct },
+                onFinished = { exporting = false },
+                onSaved = onTrimSaved,
+            )
+        }
+    }
+    val onCancel = {
+        exportJob?.cancel()
+        exporting = false
+        onDismiss()
+    }
+
+    val onRangeChange: (Long, Long, Boolean) -> Unit = { s, e, startMoved ->
+        trimStartMs = s
+        trimEndMs = e
+        player.seekTo(if (startMoved) s else (e - 500L).coerceAtLeast(s))
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = { if (!exporting) onDismiss() },
+        modifier = modifier,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        sheetMaxWidth = if (isLandscapeWide) 860.dp else 640.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            LibrarySheetHeader(
+                title = stringResource(R.string.trim_video),
+                onDismiss = onCancel,
+            )
+
+            if (isLandscapeWide) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    previewContent(Modifier.weight(1.1f).heightIn(max = 300.dp))
+                    VideoTrimmerControlsPanel(
+                        durationMs = durationMs,
+                        trimStartMs = trimStartMs,
+                        trimEndMs = trimEndMs,
+                        removeAudio = removeAudio,
+                        exporting = exporting,
+                        exportProgress = exportProgress,
+                        canSave = canSave,
+                        onRangeChange = onRangeChange,
+                        onRemoveAudioChange = { removeAudio = it },
+                        onCancel = onCancel,
+                        onSave = onSaveCopy,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            } else {
+                previewContent(Modifier.fillMaxWidth())
+                VideoTrimmerControlsPanel(
+                    durationMs = durationMs,
+                    trimStartMs = trimStartMs,
+                    trimEndMs = trimEndMs,
+                    removeAudio = removeAudio,
+                    exporting = exporting,
+                    exportProgress = exportProgress,
+                    canSave = canSave,
+                    onRangeChange = onRangeChange,
+                    onRemoveAudioChange = { removeAudio = it },
+                    onCancel = onCancel,
+                    onSave = onSaveCopy,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            Spacer(Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun VideoTrimmerControlsPanel(
+    durationMs: Long,
+    trimStartMs: Long,
+    trimEndMs: Long,
+    removeAudio: Boolean,
+    exporting: Boolean,
+    exportProgress: Int,
+    canSave: Boolean,
+    onRangeChange: (Long, Long, Boolean) -> Unit,
+    onRemoveAudioChange: (Boolean) -> Unit,
+    onCancel: () -> Unit,
+    onSave: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        if (durationMs > 0L) {
+            val range = trimStartMs.toFloat()..trimEndMs.toFloat()
+            Text(
+                text = stringResource(
+                    R.string.trim_video_range,
+                    formatTrimTimestamp(trimStartMs),
+                    formatTrimTimestamp(trimEndMs),
+                    formatTrimTimestamp((trimEndMs - trimStartMs).coerceAtLeast(0L)),
+                ),
+                style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
+                fontWeight = FontWeight.SemiBold,
+            )
+
+            RangeSlider(
+                value = range,
+                onValueChange = { newRange ->
+                    val (s, e) = clampTrimRange(
+                        newRange.start.toLong(),
+                        newRange.endInclusive.toLong(),
+                        durationMs,
+                    )
+                    onRangeChange(s, e, s != trimStartMs)
+                },
+                valueRange = 0f..durationMs.toFloat(),
+                enabled = !exporting,
+            )
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .toggleable(
+                    value = removeAudio,
+                    enabled = !exporting,
+                    role = Role.Switch,
+                    onValueChange = onRemoveAudioChange,
+                )
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.trim_video_mute),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(
+                checked = removeAudio,
+                onCheckedChange = null,
+                enabled = !exporting,
+            )
+        }
+
+        if (exporting) {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "${stringResource(R.string.trim_video_exporting)} ${exportProgress}%",
+                    style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
+                )
+                LinearProgressIndicator(
+                    progress = { (exportProgress / 100f).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedButton(
+                onClick = onCancel,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.cancel))
+            }
+            Button(
+                onClick = onSave,
+                enabled = canSave,
+                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+            ) {
+                Text(stringResource(R.string.trim_video_save_copy))
+            }
+        }
+    }
+}
+
+@Composable
+private fun rememberTrimmerExoPlayer(
+    videoPath: String,
+    removeAudio: Boolean,
+    durationMs: Long,
+    trimStartMs: Long,
+    trimEndMs: Long,
+    onDurationReady: (Long) -> Unit,
+    onPlayingChange: (Boolean) -> Unit,
+    onDisposePlayer: () -> Unit,
+): ExoPlayer {
+    val ctx = LocalContext.current
+    val latestOnDurationReady by rememberUpdatedState(onDurationReady)
+    val latestOnPlayingChange by rememberUpdatedState(onPlayingChange)
+    val latestOnDisposePlayer by rememberUpdatedState(onDisposePlayer)
     val player = remember(videoPath) {
         ExoPlayer.Builder(ctx)
             .setHandleAudioBecomingNoisy(true)
@@ -163,217 +416,112 @@ fun VideoTrimmerSheet(
                 playWhenReady = true
             }
     }
-
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlaybackStateChanged(playbackState: Int) {
-                if (playbackState == Player.STATE_READY && durationMs <= 0L && player.duration > 0L) {
-                    durationMs = player.duration
-                    trimStartMs = 0L
-                    trimEndMs = player.duration
+                if (playbackState == Player.STATE_READY && player.duration > 0L) {
+                    latestOnDurationReady(player.duration)
                 }
             }
 
-            override fun onIsPlayingChanged(playing: Boolean) {
-                isPlaying = playing
-            }
+            override fun onIsPlayingChanged(playing: Boolean) = latestOnPlayingChange(playing)
         }
         player.addListener(listener)
         onDispose {
-            exportJob?.cancel()
+            latestOnDisposePlayer()
             player.removeListener(listener)
             player.release()
         }
     }
-
-    LaunchedEffect(removeAudio) {
-        player.volume = if (removeAudio) 0f else 1f
-    }
-
-    // Loop preview inside [trimStartMs, trimEndMs]
+    LaunchedEffect(removeAudio) { player.volume = if (removeAudio) 0f else 1f }
     LaunchedEffect(player, trimStartMs, trimEndMs, durationMs) {
         if (durationMs <= 0L) return@LaunchedEffect
         while (isActive) {
             val pos = player.currentPosition
-            if (pos < trimStartMs || pos >= trimEndMs) {
-                player.seekTo(trimStartMs)
-            }
+            if (pos < trimStartMs || pos >= trimEndMs) player.seekTo(trimStartMs)
             delay(150)
         }
     }
+    return player
+}
 
-    val canSave = !exporting && durationMs > 0L && (trimStartMs > 0L || trimEndMs < durationMs || removeAudio)
-
-    ModalBottomSheet(
-        onDismissRequest = { if (!exporting) onDismiss() },
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+@Composable
+private fun VideoTrimmerPreviewBox(
+    player: ExoPlayer,
+    isPlaying: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .aspectRatio(16f / 9f)
+            .clip(RoundedCornerShape(Radius.md))
+            .background(Color.Black),
+        contentAlignment = Alignment.Center,
     ) {
-        Column(
+        AndroidView(
+            factory = { context ->
+                (
+                    LayoutInflater.from(context)
+                        .inflate(R.layout.compose_video_player_view, null) as PlayerView
+                    ).apply {
+                    useController = false
+                    this.player = player
+                }
+            },
+            modifier = Modifier.fillMaxSize(),
+        )
+        IconButton(
+            onClick = { if (player.isPlaying) player.pause() else player.play() },
             modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .size(48.dp)
+                .clip(CircleShape)
+                .background(Color.Black.copy(alpha = 0.55f)),
         ) {
-            LibrarySheetHeader(
-                title = stringResource(R.string.trim_video),
-                onDismiss = {
-                    exportJob?.cancel()
-                    onDismiss()
-                },
+            Icon(
+                imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+                contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
+                tint = Color.White,
             )
+        }
+    }
+}
 
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .aspectRatio(16f / 9f)
-                    .clip(RoundedCornerShape(Radius.md))
-                    .background(Color.Black),
-                contentAlignment = Alignment.Center,
-            ) {
-                AndroidView(
-                    factory = { context ->
-                        (LayoutInflater.from(context).inflate(R.layout.compose_video_player_view, null) as PlayerView).apply {
-                            useController = false
-                            this.player = player
-                        }
-                    },
-                    modifier = Modifier.fillMaxSize(),
-                )
-                IconButton(
-                    onClick = {
-                        if (player.isPlaying) player.pause() else player.play()
-                    },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.55f)),
-                ) {
-                    Icon(
-                        imageVector = if (isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-                        contentDescription = stringResource(if (isPlaying) R.string.cd_pause else R.string.cd_play),
-                        tint = Color.White,
-                    )
-                }
-            }
-
-            if (durationMs > 0L) {
-                val range = trimStartMs.toFloat()..trimEndMs.toFloat()
-                Text(
-                    text = stringResource(
-                        R.string.trim_video_range,
-                        formatTrimTimestamp(trimStartMs),
-                        formatTrimTimestamp(trimEndMs),
-                        formatTrimTimestamp((trimEndMs - trimStartMs).coerceAtLeast(0L)),
-                    ),
-                    style = MaterialTheme.typography.titleSmall.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.SemiBold,
-                )
-
-                RangeSlider(
-                    value = range,
-                    onValueChange = { newRange ->
-                        val (s, e) = clampTrimRange(newRange.start.toLong(), newRange.endInclusive.toLong(), durationMs)
-                        val startMoved = s != trimStartMs
-                        trimStartMs = s
-                        trimEndMs = e
-                        player.seekTo(if (startMoved) s else (e - 500L).coerceAtLeast(s))
-                    },
-                    valueRange = 0f..durationMs.toFloat(),
-                    enabled = !exporting,
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 48.dp)
-                    .toggleable(
-                        value = removeAudio,
-                        enabled = !exporting,
-                        role = Role.Switch,
-                        onValueChange = { removeAudio = it },
-                    )
-                    .padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(R.string.trim_video_mute),
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.weight(1f),
-                )
-                Switch(
-                    checked = removeAudio,
-                    onCheckedChange = null,
-                    enabled = !exporting,
-                )
-            }
-
-            if (exporting) {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "${stringResource(R.string.trim_video_exporting)} ${exportProgress}%",
-                        style = MaterialTheme.typography.labelLarge.copy(fontFeatureSettings = "tnum"),
-                    )
-                    LinearProgressIndicator(
-                        progress = { (exportProgress / 100f).coerceIn(0f, 1f) },
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                OutlinedButton(
-                    onClick = {
-                        exportJob?.cancel()
-                        exporting = false
-                        onDismiss()
-                    },
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.cancel))
-                }
-                Button(
-                    onClick = {
-                        player.pause()
-                        exporting = true
-                        exportProgress = 0
-                        exportJob = scope.launch {
-                            val result = runCatching {
-                                exportTrimmedVideo(
-                                    context = ctx.applicationContext,
-                                    sourcePath = videoPath,
-                                    startMs = trimStartMs,
-                                    endMs = trimEndMs,
-                                    removeAudio = removeAudio,
-                                    onProgress = { pct -> exportProgress = pct },
-                                )
-                            }
-                            exporting = false
-                            result.onSuccess { outFile ->
-                                MediaScannerConnection.scanFile(ctx.applicationContext, arrayOf(outFile.absolutePath), arrayOf("video/mp4"), null)
-                                RefreshBus.trigger(pathsChanged = true, affectedPaths = listOf(outFile.absolutePath))
-                                Toast.makeText(ctx, res.getString(R.string.trim_video_saved), Toast.LENGTH_SHORT).show()
-                                onTrimSaved(outFile.absolutePath)
-                            }.onFailure { err ->
-                                if (err !is kotlinx.coroutines.CancellationException) {
-                                    android.util.Log.e("VideoTrimmer", "Trim failed for $videoPath", err)
-                                    Toast.makeText(ctx, res.getString(R.string.trim_video_failed), Toast.LENGTH_SHORT).show()
-                                }
-                            }
-                        }
-                    },
-                    enabled = canSave,
-                    modifier = Modifier.weight(1f).heightIn(min = 48.dp),
-                ) {
-                    Text(stringResource(R.string.trim_video_save_copy))
-                }
-            }
-
-            Spacer(Modifier.height(8.dp))
+private suspend fun runTrimVideoExport(
+    ctx: Context,
+    res: android.content.res.Resources,
+    videoPath: String,
+    startMs: Long,
+    endMs: Long,
+    removeAudio: Boolean,
+    onProgress: (Int) -> Unit,
+    onFinished: () -> Unit,
+    onSaved: (String) -> Unit,
+) {
+    val result = runCatching {
+        exportTrimmedVideo(
+            context = ctx.applicationContext,
+            sourcePath = videoPath,
+            startMs = startMs,
+            endMs = endMs,
+            removeAudio = removeAudio,
+            onProgress = onProgress,
+        )
+    }
+    onFinished()
+    result.onSuccess { outFile ->
+        MediaScannerConnection.scanFile(
+            ctx.applicationContext,
+            arrayOf(outFile.absolutePath),
+            arrayOf("video/mp4"),
+            null,
+        )
+        RefreshBus.trigger(pathsChanged = true, affectedPaths = listOf(outFile.absolutePath))
+        Toast.makeText(ctx, res.getString(R.string.trim_video_saved), Toast.LENGTH_SHORT).show()
+        onSaved(outFile.absolutePath)
+    }.onFailure { err ->
+        if (err !is kotlinx.coroutines.CancellationException) {
+            android.util.Log.e("VideoTrimmer", "Trim failed for $videoPath", err)
+            Toast.makeText(ctx, res.getString(R.string.trim_video_failed), Toast.LENGTH_SHORT).show()
         }
     }
 }

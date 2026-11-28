@@ -35,10 +35,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -127,7 +131,7 @@ fun StorageAnalysisScreen(
         onCancel = { vm.cancelScan(); onBack() },
     )
 
-    val listState = rememberLazyListState()
+    val listState = rememberLazyGridState()
 
     // Pending compression results live in the DB (7-day retention), independent of this screen - so a
     // "Compress all" batch survives leaving the review. Surface a resume entry whenever any remain, so
@@ -464,16 +468,24 @@ fun StorageAnalysisScreen(
                 ) { Text(stringResource(R.string.swipe_review_start)) }
 
                 // Results list
-                LazyColumn(state = listState, modifier = Modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp)) {
-                    items(sortedVisible, key = { it.path }) { item ->
-                        AnalysisCard(
-                            item = item,
-                            isSelected = item.path in state.selectedPaths,
-                            onClick = { vm.toggleSelection(item.path) },
-                            onView = { onNavigateToViewer(item.path) }
-                        )
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = 380.dp),
+                        state = listState,
+                        modifier = Modifier.widthIn(max = 1080.dp).fillMaxSize(),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        gridItems(sortedVisible, key = { it.path }) { item ->
+                            AnalysisCard(
+                                item = item,
+                                isSelected = item.path in state.selectedPaths,
+                                onClick = { vm.toggleSelection(item.path) },
+                                onView = { onNavigateToViewer(item.path) },
+                            )
+                        }
+                        item(span = { GridItemSpan(maxLineSpan) }) { Spacer(Modifier.height(12.dp)) }
                     }
-                    item { Spacer(Modifier.height(12.dp)) }
                 }
             } else if (!state.isScanning && state.totalFiles > 0) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
